@@ -1,5 +1,5 @@
 /* Service Worker —— 缓存静态资源，支持离线使用 */
-const CACHE = 'wb-report-v3';
+const CACHE = 'wb-report-v4';
 const ASSETS = ['./', './index.html', './templates.js', './logo.jpg', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

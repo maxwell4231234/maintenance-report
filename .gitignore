@@ -1,3 +1,22 @@
+# Python / 编辑器临时文件
 __pycache__/
 .DS_Store
 *.pyc
+
+# WorkBuddy 本地记忆（agent 工作日志，非项目源码）
+.workbuddy/
+
+# 验证脚本临时目录与 safe-delete 残留
+.verify-build-*/
+.Trash-0/
+
+# Android / Gradle 构建产物（源码在 android/app/src，产物由 gradle 生成）
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+android/.build-helper/*.so
+android/.build-helper/*.o
+*.iml
+.idea/

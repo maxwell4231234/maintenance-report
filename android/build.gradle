@@ -1,0 +1,4 @@
+// 根工程：只声明插件版本，子模块引用
+plugins {
+    id 'com.android.application' version '9.4.1' apply false
+}

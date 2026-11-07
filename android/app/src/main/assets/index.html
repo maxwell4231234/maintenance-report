@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工程运维维保报告生成器</title>
+<meta name="theme-color" content="#2d2f33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="维保报告">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<!-- ==================== Android 专属补丁（开始）====================
+     固定手机填报界面，去掉电脑版切换入口。网页版 index.html 不含这一段。
+     id="wb-android-mobile" 是补丁标记：MainActivity 检测到它就不重复注入。
+     注意：不能删除 #modePC / #modeMB 的 DOM，app.js 的 render() 会直接操作它们。 -->
+<style id="wb-android-mobile">.mode-switch{display:none !important}</style>
+</head>
+<body>
+
+<div class="toolbar no-print">
+  <h1>📋 维保报告生成器</h1>
+  <div class="mode-switch">
+    <button id="modePC" class="on" onclick="setMode('pc')">🖥 电脑</button>
+    <button id="modeMB" onclick="setMode('mobile')">📱 手机</button>
+  </div>
+  <select id="sysSelect"><option value="">— 选择设备系统 —</option></select>
+  <select id="tplSelect" disabled><option value="">— 保养类别 —</option></select>
+  <label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;">
+    <input type="checkbox" id="oppoChk" style="width:16px;height:16px;cursor:pointer;"> 是否需要 OPPO 审核
+  </label>
+  <span style="display:flex;gap:8px;flex-wrap:wrap;">
+    <button class="btn ghost" onclick="addPhotoPage('grid6')">＋ 六宫格页</button>
+    <button class="btn ghost" onclick="addPhotoPage('single')">＋ 单张照片页</button>
+    <button class="btn red" onclick="clearReport()">清空</button>
+    <button class="btn blue" onclick="saveLocal()">💾 存草稿</button>
+    <button class="btn" style="background:#6a4bd0" onclick="openPreview()">👁 预览</button>
+    <button class="btn green" onclick="printPDF()">🖨 导出 PDF</button>
+  </span>
+  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。手机模式仅改变填报界面，输出仍是 A4 模板。</div>
+</div>
+
+<div id="editor"></div>
+<div id="printArea"></div>
+
+<!-- 预览浮层（只读，A4 实际尺寸） -->
+<div id="preview" class="no-print">
+  <div class="pv-bar">
+    <span style="font-weight:600;">👁 预览</span>
+    <span class="pgnum">第 <b id="pvCur">1</b> / <span id="pvTotal">1</span> 页</span>
+    <button onclick="gotoPage(pvIdx-1)">‹ 上一页</button>
+    <button onclick="gotoPage(pvIdx+1)">下一页 ›</button>
+    <button onclick="pvFit=true;applyPreviewScale()">适应宽度</button>
+    <button onclick="zoomPreview(-0.1)">－</button>
+    <span id="pvZoom" class="pv-tip" style="min-width:42px;text-align:center;">100%</span>
+    <button onclick="zoomPreview(0.1)">＋</button>
+    <span class="sp"></span>
+    <span class="pv-tip">← → 翻页 · Esc 关闭</span>
+    <button class="primary" onclick="printPDF()">🖨 导出 PDF</button>
+    <button onclick="closePreview()">✕ 关闭</button>
+  </div>
+  <div id="previewStage">
+    <div id="previewBox"></div>
+    <div id="pvSpacer"></div>
+  </div>
+</div>
+
+<!-- 加载顺序：配置 → 程序（程序依赖配置项与 window.SYSTEMS） -->
+<!-- Android 专属：必须在 app.js 之前写好 wb_mode（app.js 默认 mode 是 pc） -->
+<script id="wb-android-mobile-pre">(function(){try{localStorage.setItem('wb_mode','mobile');}catch(e){}})();</script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<!-- Android 专属：兜底 + 劫持 setMode，任何切到 pc 的企图都强制回到 mobile -->
+<script id="wb-android-mobile-post">(function(){
+var sw=document.querySelector('.mode-switch');if(sw)sw.style.display='none';
+try{localStorage.setItem('wb_mode','mobile');}catch(e){}
+try{if(typeof CFG!=='undefined'&&CFG.storageKeys&&CFG.storageKeys.mode)
+localStorage.setItem(CFG.storageKeys.mode,'mobile');}catch(e){}
+try{if(typeof window.setMode==='function'){var orig=window.setMode;
+window.setMode=function(){return orig('mobile');};}setMode('mobile');}catch(e){}
+})();</script>
+<!-- ==================== Android 专属补丁（结束）==================== -->
+<script>
+/* PWA：离线可用（注册失败不影响正常使用） */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>

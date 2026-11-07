@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-build_single.py —— 由多文件版生成"单文件离线版"
+build_single.py —— 由「配置 + 程序 + 前端显示」多文件版生成"单文件离线版"
 
 用法（在本目录下）：
     python3 build_single.py
 
-输入：index.html + templates.js + logo.jpg
-输出：../维保报告生成器-单文件版.html
+输入：index.html + style.css + config.js + app.js + logo.jpg
+输出：维保报告生成器-单文件版.html（本目录，随 git 提交）
 
-每次修改 index.html 或 templates.js 后执行本脚本，即可保持两版一致。
+每次修改上述任一源文件后执行本脚本，即可保持两版一致。
+单文件版把样式、配置、程序全部内联，logo 转 base64，零网络请求、零依赖。
 """
 import base64
 import os
@@ -18,10 +19,11 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "index.html")
-TPL = os.path.join(HERE, "templates.js")
+CSS = os.path.join(HERE, "style.css")
+CFG = os.path.join(HERE, "config.js")
+APP = os.path.join(HERE, "app.js")
 LOGO = os.path.join(HERE, "logo.jpg")
-OUT = os.path.join(os.path.dirname(HERE), "维保报告生成器-单文件版.html")
-OUT_IN_REPO = os.path.join(HERE, "维保报告生成器-单文件版.html")  # 仓库内副本，随 git 提交
+OUT = os.path.join(HERE, "维保报告生成器-单文件版.html")
 
 
 def read(path):
@@ -30,13 +32,19 @@ def read(path):
 
 
 def main():
-    for p in (SRC, TPL, LOGO):
+    for p in (SRC, CSS, CFG, APP, LOGO):
         if not os.path.exists(p):
             sys.exit(f"缺少文件：{p}")
 
     html = read(SRC)
-    tpl = read(TPL)
+    css = read(CSS)
+    cfg = read(CFG)
+    app = read(APP)
     logo_b64 = base64.b64encode(open(LOGO, "rb").read()).decode()
+
+    # 内联的 JS 不能含 </script 字面量，否则会提前闭合 script 标签
+    for name, text in (("config.js", cfg), ("app.js", app)):
+        assert "</script" not in text.lower(), f"{name} 中不能包含 </script 字面量"
 
     # 1) 移除 PWA 相关的 <link>（单文件版无 manifest/图标文件）
     html = re.sub(r'\n<link rel="manifest"[^>]*>', "", html)
@@ -49,21 +57,30 @@ def main():
         html,
     )
 
-    # 3) 用内联 script 替换 templates.js 引用
-    assert '<script src="templates.js"></script>' in html, "未找到 templates.js 引用"
+    # 3) 内联样式
+    assert '<link rel="stylesheet" href="style.css">' in html, "未找到 style.css 引用"
     html = html.replace(
-        '<script src="templates.js"></script>',
-        "<!-- 模板数据内联（源文件：templates.js） -->\n<script>\n" + tpl + "\n</script>",
+        '<link rel="stylesheet" href="style.css">',
+        "<style>\n" + css + "\n</style>",
     )
 
-    # 4) logo 改回 base64 内嵌
-    assert 'const LOGO = "logo.jpg";' in html, "未找到 LOGO 引用"
+    # 4) 内联配置：logo 路径换成 base64（其余配置原样保留）
+    assert '<script src="config.js"></script>' in html, "未找到 config.js 引用"
+    assert 'logo: "logo.jpg"' in cfg, "config.js 中未找到 logo 路径"
+    cfg_inline = cfg.replace('logo: "logo.jpg"', f'logo: "data:image/jpeg;base64,{logo_b64}"', 1)
     html = html.replace(
-        'const LOGO = "logo.jpg";',
-        f'const LOGO = "data:image/jpeg;base64,{logo_b64}";',
+        '<script src="config.js"></script>',
+        "<!-- 配置内联（源文件：config.js） -->\n<script>\n" + cfg_inline + "\n</script>",
     )
 
-    # 5) 标题标注版本，避免与在线版混淆
+    # 5) 内联程序
+    assert '<script src="app.js"></script>' in html, "未找到 app.js 引用"
+    html = html.replace(
+        '<script src="app.js"></script>',
+        "<!-- 程序内联（源文件：app.js） -->\n<script>\n" + app + "\n</script>",
+    )
+
+    # 6) 标题标注版本，避免与在线版混淆
     html = html.replace(
         "<title>工程运维维保报告生成器</title>",
         "<title>工程运维维保报告生成器（单文件离线版）</title>",
@@ -71,12 +88,9 @@ def main():
 
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(html)
-    with open(OUT_IN_REPO, "w", encoding="utf-8") as f:
-        f.write(html)
 
     size = os.path.getsize(OUT) / 1024
     print(f"✅ 已生成：{OUT}  ({size:.1f} KB)")
-    print(f"✅ 已同步仓库内副本：{OUT_IN_REPO}")
     print("   双击即可使用，无需服务器、无任何网络请求。")
 
 

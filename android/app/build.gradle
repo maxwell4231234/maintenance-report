@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.crmixc.maintenance'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.crmixc.maintenance"
+        minSdk 26
+        targetSdk 36
+        // 版本规则：每次修改 versionName +0.1、versionCode +1（用户约定，见项目 MEMORY.md）
+        // 历史：1.0 首版 → 1.1 固化手机版 + 去掉电脑版入口 → 1.2 新增 config.js 可视化编辑器
+        versionCode 3
+        versionName "1.2"
+    }
+
+    buildTypes {
+        debug {
+            // 与 release 使用同一签名，方便直接覆盖安装
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // 使用 debug 密钥签名，产出的 APK 可直接 adb install。
+            // 正式上架前请替换为自己的正式签名并去掉这一行。
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // 零第三方依赖：原生 Activity + WebView，构建不需要额外下载库
+}

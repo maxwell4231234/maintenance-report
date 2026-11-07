@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 只允许 HTTPS；配置服务器为 https://config.4231234.xyz/maintenance-report/ -->
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

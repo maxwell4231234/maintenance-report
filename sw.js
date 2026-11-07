@@ -1,6 +1,7 @@
-/* Service Worker —— 缓存静态资源，支持离线使用 */
-const CACHE = 'wb-report-v4';
-const ASSETS = ['./', './index.html', './templates.js', './logo.jpg', './manifest.json', './icon-192.png', './icon-512.png'];
+/* Service Worker —— 缓存静态资源，支持离线使用
+ * 源文件结构变更后必须升级 CACHE 版本号，否则老用户仍命中旧缓存。 */
+const CACHE = 'wb-report-v5';
+const ASSETS = ['./', './index.html', './style.css', './config.js', './app.js', './logo.jpg', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

@@ -1,0 +1,36 @@
+# Cloudflare Worker 配置（config.js 的 R2 读写中转）
+#
+# 用法：
+#   npm i -g wrangler
+#   wrangler login
+#   wrangler r2 bucket create maintenance-configs
+#   wrangler secret put EDITOR_TOKEN        # 输入一个足够长的随机串
+#   wrangler deploy
+#
+# 部署后用浏览器打开 Worker 域名，首页会显示 R2 绑定与令牌是否就位。
+
+name = "config-4231234"
+main = "r2-config-worker.js"
+compatibility_date = "2026-01-01"
+
+# 已有自定义域（App 拉的 config.4231234.xyz）就绑这里；
+# 若该域名当前指向 R2 自定义域，请改为单独的子域，再把编辑器的
+# 「Worker 地址」指向它，见 README。
+# routes = [
+#   { pattern = "config.4231234.xyz/*", zone_name = "4231234.xyz" }
+# ]
+
+[vars]
+# R2 里的对象键，决定文件落在 bucket 的哪一层
+CONFIG_KEY = "maintenance-report/config.js"
+
+# 允许的页面来源；"*" 表示不限。收紧时可写
+# ALLOWED_ORIGINS = "https://config.4231234.xyz"
+ALLOWED_ORIGINS = "*"
+
+# 写入令牌不放这里，用 secret：wrangler secret put EDITOR_TOKEN
+
+# 绑定 R2 bucket，变量名必须是 CONFIG_BUCKET
+[[r2_buckets]]
+binding = "CONFIG_BUCKET"
+bucket_name = "maintenance-configs"

@@ -9,6 +9,7 @@
   --bg:#f5f6f8; --surface:#ffffff; --border:#dfe1e6; --text:#1f2329;
   --muted:#6b7280; --accent:#f08300; --accent-dark:#c96a00;
   --danger:#d93025; --ok:#1e8e3e; --code-bg:#fafbfc;
+  --r2:#0f766e; --r2-l:#e6f6f4;
 }
 *{box-sizing:border-box;}
 body{margin:0;background:var(--bg);color:var(--text);
@@ -102,6 +103,74 @@ button.icon{padding:1px 7px;font-size:12px;line-height:20px;}
   .sidebar{width:100%;position:static;max-height:none;}
   .grid2{grid-template-columns:1fr;}
 }
+
+/* ---------- 存储来源：顶栏图标按钮 ---------- */
+#btnStore{display:inline-flex;align-items:center;gap:7px;}
+#btnStore .dot{width:8px;height:8px;border-radius:50%;background:#9aa0a6;flex:none;}
+#btnStore .dot.r2{background:#2dd4bf;box-shadow:0 0 0 3px rgba(45,212,191,.22);}
+#storeName{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* ---------- 存储抽屉 ---------- */
+.drawer{position:fixed;inset:0;background:rgba(0,0,0,.38);display:flex;justify-content:flex-end;z-index:60;}
+.drawer-box{background:#fff;width:min(468px,100%);height:100%;overflow:auto;padding:18px 20px 32px;
+  box-shadow:-8px 0 28px rgba(0,0,0,.14);}
+.drawer-head{display:flex;align-items:center;gap:10px;margin-bottom:4px;}
+.drawer-head h2{margin:0;font-size:15px;font-weight:600;flex:1;}
+.drawer .desc{font-size:12px;color:var(--muted);margin:2px 0 14px;line-height:1.7;}
+
+.seg{display:flex;gap:0;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:14px;}
+.seg button{flex:1;border:0;border-radius:0;padding:9px 10px;background:#fff;font-size:13px;}
+.seg button + button{border-left:1px solid var(--border);}
+.seg button.on{background:var(--r2-l);color:var(--r2);font-weight:600;}
+
+.pane{border:1px solid var(--border);border-radius:10px;padding:14px;background:#fcfcfd;}
+.pane h3{margin:0 0 10px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;}
+.pane .f{margin-bottom:11px;}
+.pane .f:last-child{margin-bottom:0;}
+.pane .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;}
+.pane .row button{font-size:12px;padding:5px 10px;}
+.kv{font-size:11px;color:var(--muted);line-height:1.7;word-break:break-all;}
+.kv code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;background:#f1f3f5;
+  padding:1px 5px;border-radius:4px;color:#3f4652;}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--text);
+  margin:4px 0 0;line-height:1.6;cursor:pointer;}
+.chk input{margin:3px 0 0;flex:none;}
+
+/* R2 状态块 */
+.r2state{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:12px;line-height:1.65;
+  border:1px solid var(--border);background:#fff;color:var(--muted);}
+.r2state b{color:var(--text);}
+.r2state.ok{border-color:#bfe3c8;background:#f4fbf6;color:#1a6b33;}
+.r2state.err{border-color:#f3c2be;background:#fff6f5;color:var(--danger);}
+.r2state.busy{border-color:#f0d089;background:#fff8e6;color:#7a5b00;}
+
+/* ---------- 通用对话框（导入/导出） ---------- */
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.38);display:flex;align-items:center;
+  justify-content:center;z-index:65;padding:20px;}
+.dlg-box{background:#fff;border-radius:10px;padding:18px;width:min(660px,100%);max-height:92vh;overflow:auto;}
+.dlg-box h2{margin:0 0 6px;font-size:15px;font-weight:600;}
+.dlg-sub{font-size:12px;color:var(--muted);margin:0 0 14px;line-height:1.7;}
+.dlg-list{display:flex;flex-direction:column;gap:8px;}
+.pick{display:flex;align-items:center;gap:12px;border:1px solid var(--border);border-radius:9px;
+  padding:11px 13px;cursor:pointer;background:#fff;transition:border-color .12s,background .12s;}
+.pick:hover{border-color:var(--accent);}
+.pick:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(240,131,0,.18);}
+.pick.sel{border-color:var(--accent);background:#fff8ef;box-shadow:inset 0 0 0 1px var(--accent);}
+.pick .ico{width:30px;flex:none;text-align:center;font-size:17px;line-height:1;}
+.pick .body{flex:1;min-width:0;}
+.pick .t{font-size:13px;font-weight:600;display:block;}
+.pick .d{font-size:11.5px;color:var(--muted);display:block;margin-top:1px;word-break:break-all;}
+.pick .bx{flex:none;width:15px;height:15px;border:1px solid #b9bdc4;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;}
+.pick.sel .bx{background:var(--accent);border-color:var(--accent);}
+.pick[aria-disabled="true"]{opacity:.5;cursor:not-allowed;border-color:var(--border);background:#fafafa;}
+.dlg-note{margin-top:12px;font-size:12px;line-height:1.65;padding:9px 12px;border-radius:8px;
+  background:#fff8e6;border:1px solid #f0d089;color:#7a5b00;word-break:break-all;}
+.dlg-note.err{background:#fff6f5;border-color:#f3c2be;color:var(--danger);}
+.dlg-note.ok{background:#f4fbf6;border-color:#bfe3c8;color:#1a6b33;}
+.dlg-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;align-items:center;}
+.dlg-actions .spacer{flex:1;}
+.dlg-actions .hintline{font-size:11.5px;color:var(--muted);}
 </style>
 </head>
 <body>
@@ -112,9 +181,12 @@ button.icon{padding:1px 7px;font-size:12px;line-height:20px;}
     <p>编辑 config.js · 增减设备系统 / 保养类别 / 检查项</p>
   </div>
   <div class="tools">
+    <button id="btnStore" title="选择本地 / Cloudflare R2 存储">
+      <span class="dot" id="storeDot"></span>存储：<span id="storeName">本地</span>
+    </button>
     <button id="btnImport">导入 config.js</button>
     <button id="btnPaste">粘贴导入</button>
-    <button id="btnExport" class="primary">导出下载</button>
+    <button id="btnExport" class="primary">保存 / 导出</button>
     <button id="btnCopy">复制代码</button>
     <button id="btnPreview">预览代码</button>
     <button id="btnReset" class="ghost">重置</button>
@@ -123,8 +195,8 @@ button.icon{padding:1px 7px;font-size:12px;line-height:20px;}
 </header>
 
 <div class="notice">
-  <b>注意：</b>本页改的是浏览器里的数据，<b>不会自动写入项目文件</b>。
-  编辑完必须点「导出下载」，把得到的 <b>config.js</b> 覆盖到项目 / 服务器，才会真正生效。
+  <b>注意：</b>本页改的是浏览器里的数据，<b>不会自动写进项目文件</b>。点「<b>保存 / 导出</b>」可选择存到
+  <b>本地</b>（下载 config.js）或 <b>Cloudflare R2</b>（经 Worker 写入）；点「<b>导入 config.js</b>」可选从本地文件或 R2 读取。
   浏览器会自动保存草稿，换电脑不会同步。
 </div>
 <div id="status">就绪</div>
@@ -163,13 +235,13 @@ button.icon{padding:1px 7px;font-size:12px;line-height:20px;}
 <div class="foot">
   <b>生效流程</b>
   <ol>
-    <li>导出下载 <b>config.js</b>，覆盖项目根目录的同名文件</li>
-    <li>执行 <b>python3 build_single.py</b>，重新生成单文件离线版</li>
-    <li>把新的 config.js 上传到服务器（Android App 启动时会自动拉取最新模板）</li>
+    <li>点「<b>保存 / 导出</b>」：选 <b>本地</b>则下载 config.js 覆盖项目根目录；选 <b>Cloudflare R2</b>则直接写入线上，App/网页立即用新模板</li>
+    <li>本地保存后，执行 <b>python3 build_single.py</b>，重新生成单文件离线版</li>
+    <li>若改的是本地文件，再把 config.js 上传到服务器 / R2（Android App 启动时会自动拉取最新模板）</li>
     <li>若增删/改名了 js、css 文件，记得同步 <b>sw.js</b> 的 ASSETS 并升级 CACHE 版本号</li>
   </ol>
   <div style="margin-top:8px;">导入支持本项目格式的 config.js（含注释、单引号、尾逗号）。
-  只导入你自己可信的文件——解析时会求值其中的对象字面量。</div>
+  只导入你自己可信的文件——解析时会求值其中的对象字面量。R2 读写经 Worker 中转，令牌只存在本浏览器。</div>
 </div>
 
 <div id="modal" class="modal hidden">
@@ -184,6 +256,139 @@ button.icon{padding:1px 7px;font-size:12px;line-height:20px;}
 </div>
 
 <div id="toast"></div>
+
+<!-- ========== 存储抽屉：本地 / Cloudflare R2 ========== -->
+<div id="storeDrawer" class="drawer hidden">
+  <aside class="drawer-box" role="dialog" aria-labelledby="storeTitle">
+    <div class="drawer-head">
+      <h2 id="storeTitle">存储位置</h2>
+      <button id="storeClose" class="small">关闭</button>
+    </div>
+    <p class="desc">决定「导入 config.js」从哪里读、「保存 / 导出」写到哪去。设置只存在本浏览器，换电脑需重填。</p>
+
+    <div class="seg" id="storeSeg">
+      <button data-store="local" class="on">本地</button>
+      <button data-store="r2">Cloudflare R2</button>
+    </div>
+
+    <div id="storePaneLocal" class="pane">
+      <h3>本地文件</h3>
+      <p class="desc" style="margin:0">导入：选本地 <code>config.js</code> 读入。<br>
+        保存：浏览器会把 <code>config.js</code> <b>下载到默认下载目录</b>，再手动拷到项目根目录 / 服务器。</p>
+      <p class="desc" style="margin:10px 0 0">浏览器出于安全限制，网页无法直接覆盖磁盘上的项目文件；如需「一键覆盖」，请配置下面的 R2 存储。</p>
+    </div>
+
+    <div id="storePaneR2" class="pane hidden">
+      <h3>Cloudflare R2 <span class="kv" style="font-weight:400">经 Worker 中转</span></h3>
+
+      <div class="f">
+        <label>Worker 地址（读写都走它）</label>
+        <input type="text" id="r2Endpoint" placeholder="https://config.4231234.xyz" spellcheck="false">
+        <div class="hint">填 Worker 根地址或 /config.js 完整地址均可；仓库内附 <code>cloudflare-worker/r2-config-worker.js</code></div>
+      </div>
+
+      <div class="f">
+        <label>写入令牌 <span class="kv">（X-Editor-Token）</span></label>
+        <input type="password" id="r2Token" placeholder="与 Worker 的 EDITOR_TOKEN 一致" spellcheck="false" autocomplete="off">
+        <div class="hint">只用于写入；不用 Authorization 头，是为了双击打开（file://）时不被预检拦掉</div>
+      </div>
+
+      <div class="f">
+        <label>对象键 <span class="kv">（Bucket 内的路径）</span></label>
+        <input type="text" id="r2Key" placeholder="maintenance-report/config.js" spellcheck="false">
+      </div>
+
+      <div class="f">
+        <label>公开读取地址 <span class="kv">（可选，留空＝Worker 地址）</span></label>
+        <input type="text" id="r2PublicBase" placeholder="https://config.4231234.xyz" spellcheck="false">
+        <div class="hint">R2 自定义域 / r2.dev。留空则 GET 也走 Worker。若走自定义域且没开 CORS，网页读不到——那时请填 Worker 地址</div>
+      </div>
+
+      <div class="row">
+        <button id="r2Test" class="small">连接测试</button>
+        <button id="r2SaveCfg" class="small primary">保存设置</button>
+      </div>
+
+      <label class="chk"><input type="checkbox" id="r2UseForImport">
+        <span>导入默认从 R2 读取（关掉则默认读本地文件）</span></label>
+      <label class="chk"><input type="checkbox" id="r2Remember">
+        <span>在本浏览器记住令牌（仅本机 localStorage，公共电脑请勿勾选）</span></label>
+
+      <div id="r2Status" class="r2state hidden"></div>
+    </div>
+
+    <div class="pane" style="margin-top:12px;background:#fff">
+      <h3>当前目标</h3>
+      <div class="kv" id="storeSummary">本地 · 下载到默认下载目录</div>
+    </div>
+  </aside>
+</div>
+
+<!-- ========== 导入对话框 ========== -->
+<div id="importDlg" class="dlg hidden">
+  <div class="dlg-box">
+    <h2>导入 config.js</h2>
+    <p class="dlg-sub">选择从哪读取配置。三种方式都会先解析校验，成功才替换当前编辑内容。</p>
+    <div class="dlg-list" id="importList">
+      <div class="pick sel" tabindex="0" data-src="local">
+        <span class="ico">📁</span>
+        <span class="body"><span class="t">本地文件</span>
+          <span class="d">从电脑选一个 config.js（支持注释 / 单引号 / 尾逗号）</span></span>
+        <span class="bx">✓</span>
+      </div>
+      <div class="pick" tabindex="0" data-src="r2">
+        <span class="ico">☁️</span>
+        <span class="body"><span class="t">Cloudflare R2</span>
+          <span class="d" id="importR2Desc">未配置</span></span>
+        <span class="bx">✓</span>
+      </div>
+      <div class="pick" tabindex="0" data-src="paste">
+        <span class="ico">📋</span>
+        <span class="body"><span class="t">粘贴全文</span>
+          <span class="d">把 config.js 内容粘贴进来解析</span></span>
+        <span class="bx">✓</span>
+      </div>
+    </div>
+    <div id="importNote" class="dlg-note hidden"></div>
+    <div class="dlg-actions">
+      <span class="hintline">解析时会求值对象字面量，只导入你自己可信的来源</span>
+      <span class="spacer"></span>
+      <button id="importCancel">取消</button>
+      <button id="importOk" class="primary">开始导入</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 保存 / 导出对话框 ========== -->
+<div id="exportDlg" class="dlg hidden">
+  <div class="dlg-box">
+    <h2>保存 / 导出 config.js</h2>
+    <p class="dlg-sub">选择保存位置。两种目标写的是同一份内容（<span id="exportSize">0</span> 字符 · <span id="exportCnt">0</span> 个系统）。</p>
+    <div class="dlg-list" id="exportList">
+      <div class="pick sel" tabindex="0" data-dest="local">
+        <span class="ico">💾</span>
+        <span class="body"><span class="t">保存到本地</span>
+          <span class="d">下载 config.js 到默认下载目录，再覆盖到项目根目录</span></span>
+        <span class="bx">✓</span>
+      </div>
+      <div class="pick" tabindex="0" data-dest="r2">
+        <span class="ico">☁️</span>
+        <span class="body"><span class="t">保存到 Cloudflare R2</span>
+          <span class="d" id="exportR2Desc">未配置</span></span>
+        <span class="bx">✓</span>
+      </div>
+    </div>
+    <div id="exportNote" class="dlg-note hidden"></div>
+    <label class="chk" style="margin-top:12px"><input type="checkbox" id="exportSyncSingle">
+      <span>保存后提醒我执行 <code>python3 build_single.py</code> 同步单文件版（改过模板必做）</span></label>
+    <div class="dlg-actions">
+      <span class="hintline" id="exportHint"></span>
+      <span class="spacer"></span>
+      <button id="exportCancel">取消</button>
+      <button id="exportOk" class="primary">保存</button>
+    </div>
+  </div>
+</div>
 
 <script type="text/plain" id="defaultConfig">
 /* ==========================================================================
@@ -328,6 +533,7 @@ window.SYSTEMS = {
 var $ = function (id) { return document.getElementById(id); };
 var STORAGE_KEY = 'wb_config_editor_v1';
 var state = { APP_CONFIG: null, SYSTEMS: null, order: [] };
+var store = { target: 'local', r2: { endpoint: '', token: '', key: '', publicBase: '' }, useR2ForImport: false, rememberToken: false };
 var selected = null;
 var toastTimer = null;
 
@@ -792,8 +998,8 @@ function togglePreview(show) {
   p.classList.toggle('hidden', !willShow);
   if (willShow) refreshPreview();
 }
-function download() {
-  var txt = buildConfigText();
+function download(passedText) {
+  var txt = typeof passedText === 'string' ? passedText : buildConfigText();
   try {
     var blob = new Blob([txt], { type: 'text/javascript;charset=utf-8' });
     var a = document.createElement('a');
@@ -802,7 +1008,8 @@ function download() {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     toast('已导出 config.js，请覆盖项目 / 服务器上的同名文件');
-  } catch (e) { toast('下载失败，请用「复制代码」手动保存：' + e.message); }
+    return true;
+  } catch (e) { toast('下载失败，请用「复制代码」手动保存：' + e.message); return false; }
 }
 function copyText() {
   var txt = buildConfigText();
@@ -831,10 +1038,378 @@ function doImportText(text) {
   catch (e) { toast('导入失败：' + e.message); }
 }
 
+/* ================= 存储层：本地 / Cloudflare R2 ================= */
+var STORE_KEY = 'wb_config_editor_store_v1';
+var R2_TIMEOUT = 20000;
+
+/* 默认值：端点和对象键对齐现有部署（App 热更新拉的也是这个地址） */
+function defaultStore() {
+  return {
+    target: 'local',                    // 保存目标：local | r2
+    r2: {
+      endpoint: 'https://config.4231234.xyz',
+      token: '',
+      key: 'maintenance-report/config.js',
+      publicBase: ''
+    },
+    useR2ForImport: true,               // 导入默认来源是否走 R2
+    rememberToken: false                // 是否把令牌留在本机
+  };
+}
+function loadStore() {
+  var d = defaultStore();
+  try {
+    var raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return d;
+    var s = JSON.parse(raw) || {};
+    if (s.target === 'local' || s.target === 'r2') d.target = s.target;
+    var r = s.r2 || {};
+    if (r.endpoint != null) d.r2.endpoint = String(r.endpoint);
+    if (r.key != null) d.r2.key = String(r.key);
+    if (r.publicBase != null) d.r2.publicBase = String(r.publicBase);
+    if (typeof s.useR2ForImport === 'boolean') d.useR2ForImport = s.useR2ForImport;
+    d.rememberToken = !!s.rememberToken;
+    /* 只有勾了「记住令牌」才读回令牌 */
+    if (d.rememberToken && r.token) d.r2.token = String(r.token);
+  } catch (e) { /* 读不到就用默认 */ }
+  return d;
+}
+function saveStore() {
+  try {
+    var out = {
+      target: store.target,
+      r2: {
+        endpoint: store.r2.endpoint,
+        key: store.r2.key,
+        publicBase: store.r2.publicBase,
+        token: store.rememberToken ? store.r2.token : ''
+      },
+      useR2ForImport: store.useR2ForImport,
+      rememberToken: store.rememberToken
+    };
+    localStorage.setItem(STORE_KEY, JSON.stringify(out));
+  } catch (e) { /* file:// 下可能被禁 */ }
+}
+
+/* 路径规范化：允许填根地址，也允许填到 /config.js */
+function normalizeBase(u) {
+  u = String(u == null ? '' : u).trim().replace(/\/+$/, '');
+  u = u.replace(/\/config\.js$/i, '');
+  return u;
+}
+function normalizeKey(k) {
+  return String(k == null ? '' : k).trim().replace(/^\/+/, '');
+}
+function r2ReadUrl() {
+  var pub = normalizeBase(store.r2.publicBase);
+  var base = pub || normalizeBase(store.r2.endpoint);
+  var key = normalizeKey(store.r2.key) || 'config.js';
+  return base ? base + '/' + key : '';
+}
+function r2WriteUrl() {
+  var base = normalizeBase(store.r2.endpoint);
+  return base ? base + '/config.js' : '';
+}
+function r2Ready() {
+  return !!normalizeBase(store.r2.endpoint);
+}
+function r2Desc() {
+  if (!r2Ready()) return '未配置：先在「存储」里填 Worker 地址';
+  var host = normalizeBase(store.r2.endpoint).replace(/^https?:\/\//, '');
+  return host + ' · ' + (normalizeKey(store.r2.key) || 'config.js');
+}
+
+function showStatus(msg, kind) {
+  var el = $('status');
+  el.className = kind || '';
+  el.textContent = msg;
+}
+function r2Status(msg, kind) {
+  var el = $('r2Status');
+  el.className = 'r2state ' + (kind || '');
+  el.innerHTML = msg;
+  el.classList.remove('hidden');
+}
+
+/* 带超时的 fetch：Worker 不通时不能把界面卡死。
+ * 用 Promise.resolve().then 包一层，才能同时接住「同步抛出」（跨域被拦、URL 非法）和异步 reject。 */
+function fetchT(url, opt, ms) {
+  var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var o = opt || {};
+  if (ctl) { o.signal = ctl.signal; }
+  var limit = ms || R2_TIMEOUT;
+  var timer = setTimeout(function () { if (ctl) ctl.abort(); }, limit);
+  return Promise.resolve().then(function () {
+    return fetch(url, o);
+  }).then(function (r) {
+    clearTimeout(timer);
+    return r;
+  }, function (e) {
+    clearTimeout(timer);
+    if (e && e.name === 'AbortError') {
+      throw new Error('请求超时（' + Math.round(limit / 1000) + 's），检查 Worker 是否可达');
+    }
+    throw new Error('网络不可达：' + ((e && e.message) || 'fetch 失败') + '（可能是 CORS 或地址填错）');
+  });
+}
+/* 读取响应文本；非 2xx 直接抛出，便于界面显示 */
+function readBody(res) {
+  return res.text().then(function (t) {
+    if (!res.ok) {
+      var msg = t;
+      try { var j = JSON.parse(t); msg = j.error || j.message || t; } catch (e) { /* 非 JSON */ }
+      throw new Error('HTTP ' + res.status + ' · ' + String(msg || '').slice(0, 160));
+    }
+    return t;
+  });
+}
+
+function r2Get() {
+  var url = r2ReadUrl();
+  if (!url) return Promise.reject(new Error('未配置 R2 读取地址'));
+  return fetchT(url + (url.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now(),
+    { method: 'GET', cache: 'no-store' }).then(readBody);
+}
+function r2Put(text) {
+  var url = r2WriteUrl();
+  if (!url) return Promise.reject(new Error('未配置 R2 写入地址'));
+  var headers = { 'Content-Type': 'text/javascript;charset=utf-8' };
+  if (store.r2.token) headers['X-Editor-Token'] = store.r2.token;
+  return fetchT(url, { method: 'PUT', headers: headers, body: text }, 30000).then(readBody);
+}
+
+/* ---------------- 抽屉 UI ---------------- */
+function setStoreTarget(t) {
+  store.target = (t === 'r2') ? 'r2' : 'local';
+  saveStore();
+  renderStore();
+}
+function renderStore() {
+  var isR2 = store.target === 'r2';
+  $('storeName').textContent = isR2 ? 'R2' : '本地';
+  $('storeDot').className = 'dot' + (isR2 ? ' r2' : '');
+  Array.prototype.forEach.call($('storeSeg').children, function (b) {
+    b.classList.toggle('on', b.getAttribute('data-store') === store.target);
+  });
+  $('storePaneLocal').classList.toggle('hidden', isR2);
+  $('storePaneR2').classList.toggle('hidden', !isR2);
+
+  if (document.activeElement !== $('r2Endpoint')) $('r2Endpoint').value = store.r2.endpoint;
+  if (document.activeElement !== $('r2Key')) $('r2Key').value = store.r2.key;
+  if (document.activeElement !== $('r2PublicBase')) $('r2PublicBase').value = store.r2.publicBase;
+  if (document.activeElement !== $('r2Token')) $('r2Token').value = store.r2.token;
+  $('r2UseForImport').checked = !!store.useR2ForImport;
+  $('r2Remember').checked = !!store.rememberToken;
+
+  var sum = $('storeSummary');
+  if (isR2) {
+    sum.innerHTML = r2Ready()
+      ? '保存 → <b>R2</b> · <code>' + esc(r2WriteUrl()) + '</code><br>读取 → <code>' + esc(r2ReadUrl()) + '</code>'
+      : '<b>R2 未配置</b>：填入 Worker 地址后点「保存设置」';
+  } else {
+    sum.innerHTML = '本地 · 保存时下载 <code>config.js</code> 到默认下载目录；导入从本地文件选择';
+  }
+  var idesc = $('importR2Desc'), edesc = $('exportR2Desc');
+  if (idesc) idesc.textContent = r2Ready() ? ('读取 ' + r2ReadUrl()) : '未配置（点顶栏「存储」填写 Worker 地址）';
+  if (edesc) edesc.textContent = r2Ready() ? ('PUT ' + r2WriteUrl()) : '未配置（点顶栏「存储」填写 Worker 地址）';
+}
+function collectStoreForm() {
+  store.r2.endpoint = $('r2Endpoint').value;
+  store.r2.token = $('r2Token').value;
+  store.r2.key = $('r2Key').value;
+  store.r2.publicBase = $('r2PublicBase').value;
+  store.useR2ForImport = $('r2UseForImport').checked;
+  store.rememberToken = $('r2Remember').checked;
+}
+function openStore() {
+  renderStore();
+  if (r2Ready() && !$('r2Status').innerHTML) {
+    r2Status('已配置 Worker：<b>' + esc(normalizeBase(store.r2.endpoint)) + '</b>。点「连接测试」验证读权限。');
+  }
+  $('storeDrawer').classList.remove('hidden');
+}
+function closeStore() { $('storeDrawer').classList.add('hidden'); }
+function testR2() {
+  collectStoreForm(); saveStore(); renderStore();
+  if (!r2Ready()) { r2Status('请先填写 Worker 地址', 'err'); return; }
+  r2Status('正在读取 <b>' + esc(r2ReadUrl()) + '</b> …', 'busy');
+  r2Get().then(function (txt) {
+    var n = 0;
+    try { n = Object.keys(parseConfig(txt).SYSTEMS).length; } catch (e) { throw new Error('读到内容但不是有效 config.js：' + e.message); }
+    r2Status('读取成功 · ' + txt.length + ' 字符 · ' + n + ' 个系统<br><span style="font-size:11px">'
+      + esc(r2ReadUrl()) + '</span>', 'ok');
+  }).catch(function (e) {
+    r2Status('读取失败：' + esc(e.message)
+      + '<br><span style="font-size:11px">自定义域未开 CORS 时浏览器读不到，把「公开读取地址」留空改走 Worker</span>', 'err');
+  });
+}
+
+/* ================= 导入对话框 ================= */
+var importSrc = null;
+var importBusy = false;
+
+function dlgNote(el, msg, kind) {
+  el.className = 'dlg-note' + (kind ? ' ' + kind : '');
+  el.innerHTML = msg;
+  el.classList.remove('hidden');
+}
+function hideNote(el) { el.classList.add('hidden'); el.innerHTML = ''; }
+
+function pickInit(listEl, attr, cb) {
+  var picked = Array.prototype.filter.call(listEl.children, function (el) { return el.classList.contains('sel'); })[0]
+    || listEl.children[0];
+  function set(el) {
+    Array.prototype.forEach.call(listEl.children, function (x) { x.classList.toggle('sel', x === el); });
+    cb(el.getAttribute(attr));
+  }
+  listEl.addEventListener('click', function (e) {
+    var el = e.target.closest('[' + attr + ']');
+    if (!el || el.getAttribute('aria-disabled') === 'true') {
+      if (el && el.getAttribute('aria-disabled') === 'true') {
+        dlgNote($('importNote'), 'R2 还没配置：点顶栏「存储：本地」填入 Worker 地址和对象键后再来。', 'err');
+      }
+      return;
+    }
+    set(el);
+  });
+  listEl.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var el = e.target.closest && e.target.closest('[' + attr + ']');
+    if (!el) return;
+    e.preventDefault();
+    if (el.getAttribute('aria-disabled') === 'true') return;
+    set(el);
+  });
+  return { set: function () { set(picked); }, get: function () {
+    var el = Array.prototype.filter.call(listEl.children, function (x) { return x.classList.contains('sel'); })[0];
+    return el ? el.getAttribute(attr) : null;
+  } };
+}
+var importPick = null;
+var exportPick = null;
+
+function openImport() {
+  importBusy = false;
+  hideNote($('importNote'));
+  var r2Item = $('importList').querySelector('[data-src="r2"]');
+  r2Item.setAttribute('aria-disabled', r2Ready() ? 'false' : 'true');
+  $('importR2Desc').textContent = r2Ready() ? ('读取 ' + r2ReadUrl()) : '未配置（点顶栏「存储」填写 Worker 地址）';
+  /* 默认来源：按抽屉里的偏好自动选中 */
+  var want = (store.useR2ForImport && r2Ready()) ? 'r2' : 'local';
+  Array.prototype.forEach.call($('importList').children, function (el) {
+    el.classList.toggle('sel', el.getAttribute('data-src') === want);
+  });
+  $('importOk').textContent = '开始导入';
+  $('importOk').disabled = false;
+  $('importDlg').classList.remove('hidden');
+}
+function closeImport() { $('importDlg').classList.add('hidden'); }
+
+function doImport() {
+  if (importBusy) return;
+  var src = importPick.get();
+  if (src === 'local') { closeImport(); $('fileInput').click(); return; }
+  if (src === 'paste') { closeImport(); openPaste(); return; }
+  if (src === 'r2') {
+    if (!r2Ready()) { dlgNote($('importNote'), 'R2 未配置，请先在「存储」里填 Worker 地址。', 'err'); return; }
+    importBusy = true;
+    $('importOk').disabled = true;
+    $('importOk').textContent = '读取中…';
+    dlgNote($('importNote'), '正在读取 <code>' + esc(r2ReadUrl()) + '</code> …', '');
+    r2Get().then(function (txt) {
+      applyImportText(txt);
+      var n = state.order.length;
+      $('importOk').textContent = '导入成功';
+      dlgNote($('importNote'), '已从 R2 导入 ' + n + ' 个设备系统 · ' + txt.length + ' 字符。记得点「保存 / 导出」同步到需要的目标。', 'ok');
+      importBusy = false;
+      setTimeout(closeImport, 900);
+    }).catch(function (e) {
+      importBusy = false;
+      $('importOk').disabled = false;
+      $('importOk').textContent = '重试';
+      dlgNote($('importNote'), 'R2 读取失败：' + esc(e.message), 'err');
+      showStatus('R2 读取失败：' + e.message, 'err');
+    });
+  }
+}
+
+/* ================= 保存 / 导出对话框 ================= */
+function openExport() {
+  var errs = validate();
+  var txt = buildConfigText();
+  $('exportSize').textContent = txt.length;
+  $('exportCnt').textContent = state.order.length;
+  hideNote($('exportNote'));
+  var r2Item = $('exportList').querySelector('[data-dest="r2"]');
+  r2Item.setAttribute('aria-disabled', r2Ready() ? 'false' : 'true');
+  $('exportR2Desc').textContent = r2Ready() ? ('PUT ' + r2WriteUrl()) : '未配置（点顶栏「存储」填写 Worker 地址）';
+  var want = (store.target === 'r2' && r2Ready()) ? 'r2' : 'local';
+  Array.prototype.forEach.call($('exportList').children, function (el) {
+    el.classList.toggle('sel', el.getAttribute('data-dest') === want);
+  });
+  $('exportHint').textContent = errs.length ? ('有 ' + errs.length + ' 处校验问题，仍可保存') : '';
+  $('exportOk').textContent = '保存';
+  $('exportOk').disabled = false;
+  $('exportDlg').classList.remove('hidden');
+}
+function closeExport() { $('exportDlg').classList.add('hidden'); }
+
+function exportNoteSync() {
+  if (!$('exportSyncSingle').checked) return;
+  dlgNote($('exportNote'), '内容已更新，记得执行 <code>python3 build_single.py</code> 重新生成单文件离线版，两版才会一致。', 'ok');
+}
+
+function doExport() {
+  var dest = exportPick.get();
+  var txt = buildConfigText();
+  if (dest === 'local') {
+    download(txt);
+    $('exportOk').textContent = '已下载';
+    if (!$('exportSyncSingle').checked) { setTimeout(closeExport, 700); }
+    else { exportNoteSync(); }
+    return;
+  }
+  if (!r2Ready()) { dlgNote($('exportNote'), 'R2 未配置，请先在「存储」里填 Worker 地址。', 'err'); return; }
+  if (!store.r2.token) {
+    dlgNote($('exportNote'), '还没有写入令牌：先在「存储 → Cloudflare R2」里填 <code>X-Editor-Token</code> 并保存设置。', 'err');
+    return;
+  }
+  $('exportOk').disabled = true;
+  $('exportOk').textContent = '写入中…';
+  dlgNote($('exportNote'), '正在 PUT <code>' + esc(r2WriteUrl()) + '</code> …', '');
+  r2Put(txt).then(function (body) {
+    var extra = '';
+    try {
+      var j = JSON.parse(body);
+      if (j && (j.etag || j.size)) extra = ' · etag ' + String(j.etag || '').slice(0, 10) + (j.size ? ' · ' + j.size + ' B' : '');
+    } catch (e) { /* Worker 可能只回纯文本 */ }
+    $('exportOk').textContent = '已保存到 R2';
+    dlgNote($('exportNote'), '已写入 R2<code>' + esc(normalizeKey(store.r2.key) || 'config.js') + '</code>' + esc(extra)
+      + '<br><span style="font-size:11px">Android App 下次启动或点「同步模板」即拉到新模板（CDN 缓存最长 4h，Worker 已带版本号参数）</span>', 'ok');
+    showStatus('已保存到 R2 · ' + new Date().toLocaleTimeString(), 'ok');
+    if ($('exportSyncSingle').checked) exportNoteSync();
+    else setTimeout(closeExport, 900);
+  }).catch(function (e) {
+    $('exportOk').disabled = false;
+    $('exportOk').textContent = '重试';
+    var hint = '';
+    if (/401|403/.test(e.message)) hint = '<br><span style="font-size:11px">令牌不匹配：核对 Worker 的环境变量 EDITOR_TOKEN 与这里填的是否一致</span>';
+    else if (/0|Failed to fetch|CORS|网络/.test(e.message)) hint = '<br><span style="font-size:11px">CORS 或网络问题：确认 Worker 已允许来自本页面的跨域 PUT</span>';
+    dlgNote($('exportNote'), 'R2 写入失败：' + esc(e.message) + hint, 'err');
+    showStatus('R2 写入失败：' + e.message, 'err');
+  });
+}
+
+
 /* ---------------- 初始化 ---------------- */
 function init() {
+  store = loadStore();
   var draft = loadDraft();
   applyData(draft || defaultData(), draft ? '已恢复上次的浏览器草稿' : '');
+
+  importPick = pickInit($('importList'), 'data-src', function () {});
+  exportPick = pickInit($('exportList'), 'data-dest', function () {});
+  renderStore();
 
   $('sysList').addEventListener('click', onSysClick);
   $('formArea').addEventListener('input', onFormInput);
@@ -847,7 +1422,7 @@ function init() {
     b.classList.toggle('hidden');
     $('btnToggleGlobal').textContent = b.classList.contains('hidden') ? '展开' : '收起';
   });
-  $('btnImport').addEventListener('click', function () { $('fileInput').click(); });
+  $('btnImport').addEventListener('click', openImport);
   $('fileInput').addEventListener('change', function (e) {
     var f = e.target.files && e.target.files[0];
     if (!f) return;
@@ -861,7 +1436,50 @@ function init() {
   $('modalCancel').addEventListener('click', closePaste);
   $('modalOk').addEventListener('click', function () { doImportText($('modalText').value); });
   $('modal').addEventListener('click', function (e) { if (e.target === $('modal')) closePaste(); });
-  $('btnExport').addEventListener('click', function () { validate(); download(); });
+
+  /* 导入 / 保存对话框 */
+  $('importCancel').addEventListener('click', closeImport);
+  $('importOk').addEventListener('click', doImport);
+  $('importDlg').addEventListener('click', function (e) { if (e.target === $('importDlg')) closeImport(); });
+  $('exportCancel').addEventListener('click', closeExport);
+  $('exportOk').addEventListener('click', doExport);
+  $('exportDlg').addEventListener('click', function (e) { if (e.target === $('exportDlg')) closeExport(); });
+  $('exportList').addEventListener('click', function (e) {
+    var el = e.target.closest('[data-dest]');
+    if (el && el.getAttribute('aria-disabled') === 'true') {
+      dlgNote($('exportNote'), 'R2 还没配置：点顶栏「存储：本地」填入 Worker 地址和对象键后再来。', 'err');
+    }
+  });
+
+  /* 存储抽屉 */
+  $('btnStore').addEventListener('click', openStore);
+  $('storeClose').addEventListener('click', closeStore);
+  $('storeDrawer').addEventListener('click', function (e) { if (e.target === $('storeDrawer')) closeStore(); });
+  $('storeSeg').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-store]');
+    if (b) setStoreTarget(b.getAttribute('data-store'));
+  });
+  $('r2SaveCfg').addEventListener('click', function () {
+    collectStoreForm(); saveStore(); renderStore();
+    r2Status('设置已保存（' + (store.rememberToken ? '令牌已记住' : '令牌不落盘，刷新后需重填') + '）', 'ok');
+    toast('存储设置已保存');
+  });
+  $('r2Test').addEventListener('click', testR2);
+  ['r2Endpoint', 'r2Key', 'r2PublicBase'].forEach(function (id) {
+    $(id).addEventListener('change', function () { collectStoreForm(); saveStore(); renderStore(); });
+  });
+  $('r2UseForImport').addEventListener('change', function () { collectStoreForm(); saveStore(); });
+  $('r2Remember').addEventListener('change', function () { collectStoreForm(); saveStore(); });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (!$('storeDrawer').classList.contains('hidden')) { closeStore(); return; }
+    if (!$('importDlg').classList.contains('hidden')) { closeImport(); return; }
+    if (!$('exportDlg').classList.contains('hidden')) { closeExport(); return; }
+    closePaste();
+  });
+
+  $('btnExport').addEventListener('click', openExport);
   $('btnCopy').addEventListener('click', copyText);
   $('btnPreview').addEventListener('click', function () { togglePreview(); });
   $('btnClosePreview').addEventListener('click', function () { togglePreview(false); });
@@ -882,7 +1500,32 @@ function init() {
     delSystem: delSystem,
     addTpl: addTpl,
     select: function (k) { selected = k; renderAll(); },
-    defaultData: defaultData
+    defaultData: defaultData,
+    /* 存储相关（供验证脚本与调试用） */
+    getStore: function () {
+      return JSON.parse(JSON.stringify({
+        target: store.target,
+        r2: { endpoint: store.r2.endpoint, token: store.r2.token, key: store.r2.key, publicBase: store.r2.publicBase },
+        useR2ForImport: store.useR2ForImport, rememberToken: store.rememberToken
+      }));
+    },
+    setStore: function (patch) {
+      var p = patch || {};
+      if (p.target) store.target = p.target;
+      if (p.r2) Object.keys(p.r2).forEach(function (k) { store.r2[k] = p.r2[k]; });
+      if (typeof p.useR2ForImport === 'boolean') store.useR2ForImport = p.useR2ForImport;
+      if (typeof p.rememberToken === 'boolean') store.rememberToken = p.rememberToken;
+      saveStore(); renderStore();
+    },
+    r2ReadUrl: r2ReadUrl,
+    r2WriteUrl: r2WriteUrl,
+    r2Get: r2Get,
+    r2Put: r2Put,
+    importFromR2: function () { openImport(); importPick.set(); return doImport(); },
+    exportToR2: function () { openExport(); exportPick.set(); return doExport(); },
+    openImport: openImport,
+    openExport: openExport,
+    openStore: openStore
   };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

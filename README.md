@@ -48,8 +48,11 @@
 | `manifest.json` / `sw.js` | PWA 支持（可离线、可加到手机主屏幕） | 不用动 |
 | `icon-192.png` / `icon-512.png` | PWA 图标 | 不用动 |
 | `维保报告生成器-单文件版.html` | 构建产物，**不要手改** | 跑脚本自动生成 |
-| `config-editor.html` | **可视化编辑 `config.js`** 的单文件工具页，双击即用 | 不想手写 JS 时用 |
+| `config-editor.html` | **可视化编辑 `config.js`** 的单文件工具页，双击即用；支持导入 / 保存到本地或 Cloudflare R2 | 不想手写 JS 时用 |
 | `verify_config_editor.js` | 编辑器验证脚本（jsdom，44 项） | 改编辑器后跑 |
+| `verify_r2_storage.js` | 编辑器「本地 / R2 双存储」验证脚本（jsdom + mock fetch，56 项） | 改存储逻辑后跑 |
+| `verify_worker.js` | Worker 路由与鉴权验证（假 bucket，28 项） | 改 Worker 后跑 |
+| `cloudflare-worker/` | `config.js` 的 R2 读写中转 Worker + wrangler 配置 | 要用 R2 存储时部署 |
 | `android/` | Android App 源码（WebView 壳 + 服务器配置热更新） | 见 `android/README.md`；APK 作为构建产物不进仓库，发到 Releases |
 
 > 源文件结构如有增删（新增/改名 js、css），记得同步更新 `sw.js` 的 `ASSETS` 列表并升级 `CACHE` 版本号，
@@ -60,6 +63,35 @@
 `config-editor.html` 是一个**单文件、零依赖**的编辑器页面，双击直接在浏览器打开即可
 （`file://` 也能用，不需要起服务器）。用来增减设备系统、保养类别、检查项，不用碰 JS 语法。
 
+### 导入 / 保存都能选「本地」或「Cloudflare R2」
+
+顶栏「**存储：本地 / R2**」决定默认去哪读写，每次导入 / 保存时还能再选一次：
+
+| 动作 | 本地 | Cloudflare R2 |
+|---|---|---|
+| **导入 config.js** | 选电脑上的文件 | GET 线上对象（带时间戳参数，绕开 CDN 缓存） |
+| **保存 / 导出** | 下载 `config.js` 到默认下载目录 | PUT 线上对象，App / 网页立即吃到新模板 |
+
+把「保存」直接指向 R2，就不用再「下载 → 上传」两步，改完模板点一下线上就生效。
+R2 侧需要一个 Worker 中转（浏览器不能持有 R2 密钥，且 R2 自定义域默认不带 CORS），
+仓库里已经附好：[`cloudflare-worker/`](cloudflare-worker/README.md)，5 条命令部署完。
+
+R2 配置项（存在浏览器 localStorage）：
+
+| 字段 | 例子 | 说明 |
+|---|---|---|
+| Worker 地址 | `https://config.4231234.xyz` | 读写的入口，填到 `/config.js` 也行，会自动规范 |
+| 写入令牌 | `X-Editor-Token` | 与 Worker 的 `EDITOR_TOKEN` 一致；**默认不落盘**，需勾「记住令牌」 |
+| 对象键 | `maintenance-report/config.js` | bucket 内的路径 |
+| 公开读取地址 | 留空或 `https://config.4231234.xyz` | 留空则读也走 Worker；填自定义域需该域已开 CORS |
+
+> 令牌只放 `X-Editor-Token`、不放 `Authorization`：编辑器用 `file://` 打开时请求带 `Origin: null`，
+> 带 `Authorization` 会触发需要凭据的预检被浏览器直接拦掉。
+> 公共电脑上别勾「记住令牌」。
+
+**注意：保存到本地是「下载」，不是直接覆盖磁盘文件。** 浏览器出于安全限制不允许网页改写
+项目目录里的文件；要「一键覆盖」请用 R2。
+
 | 能做什么 | 说明 |
 |---|---|
 | 设备系统 | 新增 / 删除 / 上移下移 / 改标识 key、全称、标题前缀、编号、版本、生效日期、标题后缀 |
@@ -67,10 +99,10 @@
 | 检查项 | 一个文本框一行一条，可从 Excel / 文档直接粘贴整列；空行自动忽略 |
 | 材料 | 多行文本 |
 | 全局设置 | `APP_CONFIG` 的 logo / 页脚 / 默认值 / 压缩参数 / 六宫格数 / 存储键名 |
-| 导入导出 | 导入现有 `config.js`（支持注释、单引号、尾逗号）、粘贴导入、预览代码、复制、下载、重置 |
+| 导入导出 | 导入 `config.js`（本地文件 / R2 / 粘贴三选，支持注释、单引号、尾逗号）、保存（本地下载 / 写入 R2）、预览代码、复制、重置 |
 
 **重要：页面改的是浏览器里的数据，不会自动写回项目文件。**
-编辑完必须点「**导出下载**」，把得到的 `config.js` 覆盖到项目根目录 / 服务器，才会真正生效。
+编辑完必须点「**保存 / 导出**」并选择目标（本地或 R2），才会真正生效。
 浏览器会自动存草稿（`localStorage` 键 `wb_config_editor_v1`），换电脑不同步。
 
 导出的代码与手写格式兼容：键不加引号、字符串用双引号、保留 `logo: "logo.jpg"`，
@@ -78,17 +110,25 @@
 
 ### 生效流程
 
-1. 导出下载 `config.js`，覆盖项目根目录同名文件
+1. 点「保存 / 导出」：
+   - 选 **本地** → 下载 `config.js`，覆盖项目根目录同名文件，再走 2、3 步
+   - 选 **R2** → 直接写入线上，App / 网页立即吃到新模板（刷新即生效），只需补做第 2 步同步单文件版
 2. 执行 `python3 build_single.py`，重新生成单文件离线版
-3. 把新 `config.js` 传到服务器（Android App 启动时自动拉取最新模板）
+3. 若改的是本地文件，把新 `config.js` 传到服务器 / R2（Android App 启动时自动拉取最新模板）
 4. 若想在线也能用编辑器，把 `config-editor.html` 一并上传到网站、访问 `/config-editor.html` 即可。
    它是独立页面，**不必加入 `sw.js` 的 `ASSETS`**，主应用 9 个部署文件清单不变
 
 > 安全提示：导入会求值 `config.js` 里的对象字面量，**只导入你自己可信的文件**。
 
-验证脚本 `verify_config_editor.js`（jsdom，**44 项**）：默认数据与真实 `config.js` 一致、
-可视化增删改、导入变体、导出喂给 `app.js`、真实跑 `build_single.py` 全部通过。
-运行：`NODE_PATH=<jsdom 的 node_modules 路径> node verify_config_editor.js`
+验证脚本（都是 jsdom，不需要联网）：
+
+| 脚本 | 项数 | 覆盖 |
+|---|---|---|
+| `verify_config_editor.js` | 44 | 默认数据与真实 `config.js` 一致、可视化增删改、导入变体、导出喂给 `app.js`、真实跑 `build_single.py` |
+| `verify_r2_storage.js` | 56 | 存储抽屉、地址规范化、令牌落盘策略、R2 导入、R2 写入的 PUT 头与正文、401 / CORS / 超时失败分支、本地下载 |
+| `verify_worker.js` | 28 | Worker 预检、读取、鉴权、内容校验、健康检查、来源白名单 |
+
+运行：`NODE_PATH=<jsdom 的 node_modules 路径> node verify_r2_storage.js`（Worker 脚本用 `node verify_worker.js`）
 
 ## 以后如何新增一个设备模板
 

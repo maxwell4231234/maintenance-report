@@ -2,6 +2,15 @@
 
 工程运维维保报告填写与 A4 PDF 导出工具。纯前端，无后端、无数据库。
 
+## Android App 下载
+
+**[下载 v1.2 APK](https://github.com/erliujian/maintenance-report/releases/download/v1.2/app-release.apk)** ·
+[全部版本](https://github.com/erliujian/maintenance-report/releases)
+
+最低 Android 8.0（API 26）。手机点开下载链接直接安装，或 `adb install -r app-release.apk`。
+功能与网页版完全一致，额外支持：设备模板从服务器热更新、固定手机填报界面、系统打印导出 PDF、拍照/相册。
+> 该包用 debug 密钥签名，仅供内部安装测试，正式发布需替换正式签名。详见 [`android/README.md`](android/README.md)。
+
 ## 三层结构（改模板只动配置文件）
 
 代码按职责拆成三层，**增加或修改设备模板，只需要改 `config.js` 一个文件**，
@@ -41,6 +50,7 @@
 | `维保报告生成器-单文件版.html` | 构建产物，**不要手改** | 跑脚本自动生成 |
 | `config-editor.html` | **可视化编辑 `config.js`** 的单文件工具页，双击即用 | 不想手写 JS 时用 |
 | `verify_config_editor.js` | 编辑器验证脚本（jsdom，44 项） | 改编辑器后跑 |
+| `android/` | Android App 源码（WebView 壳 + 服务器配置热更新） | 见 `android/README.md`；APK 作为构建产物不进仓库，发到 Releases |
 
 > 源文件结构如有增删（新增/改名 js、css），记得同步更新 `sw.js` 的 `ASSETS` 列表并升级 `CACHE` 版本号，
 > 否则老用户仍会命中旧缓存。

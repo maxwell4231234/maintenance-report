@@ -62,7 +62,7 @@ Worker 不会什么都往 bucket 里写：
 | 你想要 | 做法 |
 |---|---|
 | 只让**编辑器**能读写，App 保持现状 | Worker 绑一个新子域（如 `editor.4231234.xyz`），编辑器「Worker 地址」填它；`config.4231234.xyz` 不动 |
-| 让**编辑器和 App 都吃 Worker** | 把 `config.4231234.xyz/*` 路由给 Worker（`wrangler.toml` 里 `routes` 已注释好），并在 R2 对象上加 CORS 规则允许网页域，或直接让编辑器把「公开读取地址」留空走 Worker |
+| 让**编辑器和 App 都吃 Worker** | 把 `config.4231234.xyz/*` 路由给 Worker（`wrangler.toml` 里 `routes` 已注释好），编辑器「Worker 地址」填同一个域名即可 |
 
 ## 验证
 

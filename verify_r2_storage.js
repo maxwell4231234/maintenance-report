@@ -43,11 +43,19 @@ function installFetch(w, handler) {
   };
   return calls;
 }
-function jsonRes(status, obj) {
-  return { ok: status >= 200 && status < 300, status, text: () => Promise.resolve(JSON.stringify(obj)) };
+function jsonRes(status, obj, ct) {
+  return {
+    ok: status >= 200 && status < 300, status, url: 'mock://res',
+    headers: { get: k => (k.toLowerCase() === 'content-type' ? (ct || 'application/json') : null) },
+    text: () => Promise.resolve(JSON.stringify(obj))
+  };
 }
-function textRes(status, body) {
-  return { ok: status >= 200 && status < 300, status, text: () => Promise.resolve(body) };
+function textRes(status, body, ct) {
+  return {
+    ok: status >= 200 && status < 300, status, url: 'mock://res',
+    headers: { get: k => (k.toLowerCase() === 'content-type' ? (ct || 'text/javascript') : null) },
+    text: () => Promise.resolve(body)
+  };
 }
 
 function mkDom(html) {
@@ -74,11 +82,13 @@ function mkDom(html) {
   console.log('\n[1] 存储抽屉：默认值与目标切换');
   check('顶栏有「存储」按钮', !!D.getElementById('btnStore'));
   check('默认目标是本地', api.getStore().target === 'local');
-  check('默认 Worker 地址对齐现有部署',
-    api.getStore().r2.endpoint === 'https://config.4231234.xyz', api.getStore().r2.endpoint);
+  check('默认不带任何地址（不预设直连域名，避免踩 CORS 坑）',
+    api.getStore().r2.endpoint === '', JSON.stringify(api.getStore().r2.endpoint));
   check('默认对象键为 maintenance-report/config.js',
     api.getStore().r2.key === 'maintenance-report/config.js', api.getStore().r2.key);
   check('顶栏徽标显示「本地」', D.getElementById('storeName').textContent === '本地');
+  check('界面已移除「公开读取地址」输入框（读写统一走 Worker）',
+    !D.getElementById('r2PublicBase'));
 
   fire(D.getElementById('btnStore'), 'click', w);
   check('点「存储」打开抽屉', !D.getElementById('storeDrawer').classList.contains('hidden'));
@@ -90,7 +100,7 @@ function mkDom(html) {
   check('顶栏徽标变为 R2', D.getElementById('storeName').textContent === 'R2');
 
   console.log('\n[2] 地址规范化（填根地址 / 填到 config.js 都能用）');
-  api.setStore({ r2: { endpoint: 'https://cfg.example.com/', key: '/maintenance-report/config.js', publicBase: '' } });
+  api.setStore({ r2: { endpoint: 'https://cfg.example.com/', key: '/maintenance-report/config.js' } });
   check('去掉尾部斜杠与键前导斜杠',
     api.r2WriteUrl() === 'https://cfg.example.com/config.js', api.r2WriteUrl());
   check('读取地址 = Worker + 对象键',
@@ -98,12 +108,10 @@ function mkDom(html) {
   api.setStore({ r2: { endpoint: 'https://cfg.example.com/config.js' } });
   check('端点填到 /config.js 也能规范成根',
     api.r2WriteUrl() === 'https://cfg.example.com/config.js', api.r2WriteUrl());
-  api.setStore({ r2: { publicBase: 'https://config.4231234.xyz' } });
-  check('填了公开地址后读取走公开域',
-    api.r2ReadUrl() === 'https://config.4231234.xyz/maintenance-report/config.js', api.r2ReadUrl());
-  check('写入仍走 Worker（公开域只读）',
-    api.r2WriteUrl() === 'https://cfg.example.com/config.js', api.r2WriteUrl());
-  api.setStore({ r2: { publicBase: '' } });
+  api.setStore({ r2: { endpoint: 'https://cfg.example.com/' } });
+  check('读和写落在同一个 Worker 上（不再有第二个地址）',
+    api.r2ReadUrl().indexOf('https://cfg.example.com/') === 0 &&
+    api.r2WriteUrl() === 'https://cfg.example.com/config.js');
 
   console.log('\n[3] 设置持久化：令牌是否落盘');
   api.setStore({ r2: { token: 'secret-abc' }, rememberToken: false });
@@ -168,6 +176,42 @@ function mkDom(html) {
   check('导入失败不破坏当前编辑内容',
     api.getState().SYSTEMS.elevator.name === 'R2电梯系统');
   fire(D.getElementById('importCancel'), 'click', w);
+
+  console.log('\n[5b] 失败时要能自证：状态码 / 类型 / 长度 / 开头');
+  /* 四种「拿到了东西但不是 config.js」的情形，提示必须各不相同 */
+  const note = D.getElementById('importNote');
+  async function failCase(label, handler) {
+    const cs = installFetch(w, handler);
+    api.setStore({ r2: { endpoint: 'https://cfg.example.com' } });
+    fire(D.getElementById('btnImport'), 'click', w);
+    fire(D.querySelector('#importList [data-src="r2"]'), 'click', w);
+    fire(D.getElementById('importOk'), 'click', w);
+    await waitFor(() => cs.length > 0 && note.classList.contains('err'), 3000);
+    fire(D.getElementById('importCancel'), 'click', w);
+    const text = note.textContent;
+    const diag = note.querySelector('.diag');
+    return { text, diagHtml: diag ? diag.textContent : '' };
+  }
+  const htmlRes = () => textRes(200, '<!DOCTYPE html><html><body>网关维护中</body></html>');
+  const emptyRes = () => textRes(200, '');
+  const htmlRes2 = () => textRes(200, '<!DOCTYPE html><html><body>请先登录</body></html>');
+  const un401 = () => jsonRes(401, { error: 'unauthorized' });
+  const netErr = () => { throw new TypeError('Failed to fetch'); };
+
+  let r1 = await failCase('HTML 劫持页', htmlRes);
+  check('空响应单独报「0 字节」，不再混成一句解析失败',
+    (await failCase('空响应', emptyRes)).text.indexOf('空响应') !== -1);
+  check('HTML 内容点明「返回的是 HTML 页面」',
+    (await failCase('HTML 登录页', htmlRes2)).text.indexOf('HTML') !== -1);
+  let r4 = await failCase('非2xx', un401);
+  check('非 2xx 时保留 HTTP 状态码', r4.text.indexOf('HTTP 401') !== -1, r4.text.slice(0, 80));
+  check('失败提示里带诊断块（状态 / 类型 / 长度 / 开头）',
+    r4.diagHtml.indexOf('HTTP 401') !== -1 && r4.diagHtml.indexOf('长度') !== -1,
+    r4.diagHtml.slice(0, 120));
+  check('诊断块里能看到内容开头，便于判断被谁改写了',
+    r1.diagHtml.indexOf('DOCTYPE') !== -1, r1.diagHtml.slice(0, 160));
+  check('网络层失败也带诊断（说明是 CORS / 网关）',
+    (await failCase('网络失败', netErr)).diagHtml.indexOf('CORS') !== -1);
 
   console.log('\n[6] 保存到 R2：请求正确性');
   api.setStore({ target: 'r2', r2: { token: 'secret-abc' }, rememberToken: false });

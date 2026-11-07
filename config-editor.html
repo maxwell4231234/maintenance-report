@@ -144,6 +144,11 @@ button.icon{padding:1px 7px;font-size:12px;line-height:20px;}
 .r2state.err{border-color:#f3c2be;background:#fff6f5;color:var(--danger);}
 .r2state.busy{border-color:#f0d089;background:#fff8e6;color:#7a5b00;}
 
+/* 抽屉内的警示条：写明「不要填 R2 自定义域」的原因 */
+.note-warn{margin:12px 0 0;padding:9px 11px;border-radius:8px;font-size:11.5px;line-height:1.7;
+  background:#fff8e6;border:1px solid #f0d089;color:#7a5b00;}
+.note-warn b{color:#5c4500;}
+
 /* ---------- 通用对话框（导入/导出） ---------- */
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.38);display:flex;align-items:center;
   justify-content:center;z-index:65;padding:20px;}
@@ -168,6 +173,12 @@ button.icon{padding:1px 7px;font-size:12px;line-height:20px;}
   background:#fff8e6;border:1px solid #f0d089;color:#7a5b00;word-break:break-all;}
 .dlg-note.err{background:#fff6f5;border-color:#f3c2be;color:var(--danger);}
 .dlg-note.ok{background:#f4fbf6;border-color:#bfe3c8;color:#1a6b33;}
+/* 失败时的诊断取证块：把 HTTP 状态 / 类型 / 字节数 / 开头预览摊开给用户看 */
+.dlg-note .diag{margin-top:8px;padding:8px 10px;border-radius:6px;background:rgba(0,0,0,.035);
+  border:1px solid rgba(0,0,0,.06);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+  font-size:11px;line-height:1.7;color:#3f4652;white-space:pre-wrap;word-break:break-all;}
+.dlg-note .diag i{font-style:normal;color:#8a8f98;}
+.dlg-note .diag b{color:#1f2329;}
 .dlg-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;align-items:center;}
 .dlg-actions .spacer{flex:1;}
 .dlg-actions .hintline{font-size:11.5px;color:var(--muted);}
@@ -298,10 +309,9 @@ button.icon{padding:1px 7px;font-size:12px;line-height:20px;}
         <input type="text" id="r2Key" placeholder="maintenance-report/config.js" spellcheck="false">
       </div>
 
-      <div class="f">
-        <label>公开读取地址 <span class="kv">（可选，留空＝Worker 地址）</span></label>
-        <input type="text" id="r2PublicBase" placeholder="https://config.4231234.xyz" spellcheck="false">
-        <div class="hint">R2 自定义域 / r2.dev。留空则 GET 也走 Worker。若走自定义域且没开 CORS，网页读不到——那时请填 Worker 地址</div>
+      <div class="note-warn">
+        读写都走上面这个 Worker 地址。<b>不要直接填 R2 自定义域</b>：R2 的公开域名默认不带 CORS 头，
+        网页从这里读会被浏览器拦掉，或被中间网络塞进错误页。
       </div>
 
       <div class="row">
@@ -533,7 +543,7 @@ window.SYSTEMS = {
 var $ = function (id) { return document.getElementById(id); };
 var STORAGE_KEY = 'wb_config_editor_v1';
 var state = { APP_CONFIG: null, SYSTEMS: null, order: [] };
-var store = { target: 'local', r2: { endpoint: '', token: '', key: '', publicBase: '' }, useR2ForImport: false, rememberToken: false };
+var store = { target: 'local', r2: { endpoint: '', token: '', key: '' }, useR2ForImport: false, rememberToken: false };
 var selected = null;
 var toastTimer = null;
 
@@ -1042,15 +1052,17 @@ function doImportText(text) {
 var STORE_KEY = 'wb_config_editor_store_v1';
 var R2_TIMEOUT = 20000;
 
-/* 默认值：端点和对象键对齐现有部署（App 热更新拉的也是这个地址） */
+/* 默认值：端点和对象键对齐现有部署（App 热更新拉的也是这个地址）
+ * 读写都只走 Worker：R2 的公开自定义域不带 CORS 头，网页直连要么被浏览器拦掉、
+ * 要么被中间网络塞进错误页，所以这一个地址既是读入口也是写入口。 */
 function defaultStore() {
   return {
     target: 'local',                    // 保存目标：local | r2
     r2: {
-      endpoint: 'https://config.4231234.xyz',
+      endpoint: '',                     // Worker 地址，读写都走它
       token: '',
       key: 'maintenance-report/config.js',
-      publicBase: ''
+      publicBase: ''                    // 已废弃：旧版本存的直连地址，读的时候忽略
     },
     useR2ForImport: true,               // 导入默认来源是否走 R2
     rememberToken: false                // 是否把令牌留在本机
@@ -1066,7 +1078,6 @@ function loadStore() {
     var r = s.r2 || {};
     if (r.endpoint != null) d.r2.endpoint = String(r.endpoint);
     if (r.key != null) d.r2.key = String(r.key);
-    if (r.publicBase != null) d.r2.publicBase = String(r.publicBase);
     if (typeof s.useR2ForImport === 'boolean') d.useR2ForImport = s.useR2ForImport;
     d.rememberToken = !!s.rememberToken;
     /* 只有勾了「记住令牌」才读回令牌 */
@@ -1081,7 +1092,6 @@ function saveStore() {
       r2: {
         endpoint: store.r2.endpoint,
         key: store.r2.key,
-        publicBase: store.r2.publicBase,
         token: store.rememberToken ? store.r2.token : ''
       },
       useR2ForImport: store.useR2ForImport,
@@ -1101,8 +1111,7 @@ function normalizeKey(k) {
   return String(k == null ? '' : k).trim().replace(/^\/+/, '');
 }
 function r2ReadUrl() {
-  var pub = normalizeBase(store.r2.publicBase);
-  var base = pub || normalizeBase(store.r2.endpoint);
+  var base = normalizeBase(store.r2.endpoint);
   var key = normalizeKey(store.r2.key) || 'config.js';
   return base ? base + '/' + key : '';
 }
@@ -1132,7 +1141,8 @@ function r2Status(msg, kind) {
 }
 
 /* 带超时的 fetch：Worker 不通时不能把界面卡死。
- * 用 Promise.resolve().then 包一层，才能同时接住「同步抛出」（跨域被拦、URL 非法）和异步 reject。 */
+ * 用 Promise.resolve().then 包一层，才能同时接住「同步抛出」（跨域被拦、URL 非法）和异步 reject。
+ * 挂到 Error 对象上的 diag 会被界面摊开显示，这样「到底拿回了什么」一眼可见。 */
 function fetchT(url, opt, ms) {
   var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
   var o = opt || {};
@@ -1146,36 +1156,95 @@ function fetchT(url, opt, ms) {
     return r;
   }, function (e) {
     clearTimeout(timer);
+    var err;
     if (e && e.name === 'AbortError') {
-      throw new Error('请求超时（' + Math.round(limit / 1000) + 's），检查 Worker 是否可达');
+      err = new Error('请求超时（' + Math.round(limit / 1000) + 's）：地址没有响应');
+    } else {
+      err = new Error('网络不可达（' + ((e && e.message) || 'fetch 被拒绝') + '）');
     }
-    throw new Error('网络不可达：' + ((e && e.message) || 'fetch 失败') + '（可能是 CORS 或地址填错）');
+    err.diag = {
+      url: url,
+      status: 0,
+      contentType: '—',
+      bytes: 0,
+      head: '（浏览器没拿到任何响应）',
+      hint: '常见原因：① 地址填的是 R2 自定义域而不是 Worker，该域没有 CORS 头；'
+        + '② Worker 还没部署 / 域名写错；③ 本机网络被代理或网关拦截。'
+    };
+    throw err;
   });
 }
-/* 读取响应文本；非 2xx 直接抛出，便于界面显示 */
-function readBody(res) {
+/* 读取响应文本并自证：非 2xx、空响应、（读取时）内容不像 config.js，都把证据一起带出去。
+ * expectJs=true 只用于 GET 读取；PUT 的响应是 Worker 回的 JSON 回执，不能按 config.js 校验。 */
+function readBody(res, expectJs) {
   return res.text().then(function (t) {
+    var ct = (res.headers && res.headers.get) ? (res.headers.get('content-type') || '') : '';
+    var diag = {
+      url: res.url || '',
+      status: res.status,
+      contentType: ct || '（服务端未声明）',
+      bytes: t.length,
+      head: t.slice(0, 100) || '（空）',
+      hint: ''
+    };
     if (!res.ok) {
       var msg = t;
       try { var j = JSON.parse(t); msg = j.error || j.message || t; } catch (e) { /* 非 JSON */ }
-      throw new Error('HTTP ' + res.status + ' · ' + String(msg || '').slice(0, 160));
+      var e1 = new Error('HTTP ' + res.status + ' · ' + String(msg || '').slice(0, 160));
+      e1.diag = diag;
+      throw e1;
+    }
+    if (expectJs && !t.length) {
+      var e2 = new Error('读到了空响应（0 字节）');
+      diag.hint = 'Worker 在线但对象不存在，或被中间设备改写成了空内容。先打开上面的地址看是否正常。';
+      e2.diag = diag;
+      throw e2;
+    }
+    if (expectJs && t.indexOf('window.APP_CONFIG') < 0) {
+      var e3 = new Error('内容里没有 window.APP_CONFIG，不是 config.js');
+      diag.hint = looksLikeHtml(t)
+        ? '返回的是 HTML 页面（多为网关 / 运营商 / 登录页拦截，或对象不存在时的错误页）。'
+        : '返回的不是 config.js 源码。可能是对象键填错、Worker 指向了别的对象，或中间网络改写了内容。';
+      e3.diag = diag;
+      throw e3;
     }
     return t;
   });
+}
+function looksLikeHtml(s) {
+  var h = String(s).replace(/^\s+/, '').slice(0, 200).toLowerCase();
+  return h.indexOf('<!doctype') === 0 || h.indexOf('<html') === 0 || h.indexOf('<head') === 0
+    || h.indexOf('<body') === 0 || h.indexOf('<script') === 0 || h.indexOf('<?xml') === 0;
 }
 
 function r2Get() {
   var url = r2ReadUrl();
   if (!url) return Promise.reject(new Error('未配置 R2 读取地址'));
   return fetchT(url + (url.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now(),
-    { method: 'GET', cache: 'no-store' }).then(readBody);
+    { method: 'GET', cache: 'no-store' }).then(function (res) { return readBody(res, true); });
 }
 function r2Put(text) {
   var url = r2WriteUrl();
   if (!url) return Promise.reject(new Error('未配置 R2 写入地址'));
   var headers = { 'Content-Type': 'text/javascript;charset=utf-8' };
   if (store.r2.token) headers['X-Editor-Token'] = store.r2.token;
-  return fetchT(url, { method: 'PUT', headers: headers, body: text }, 30000).then(readBody);
+  return fetchT(url, { method: 'PUT', headers: headers, body: text }, 30000)
+    .then(function (res) { return readBody(res, false); });
+}
+
+/* 把失败的证据摊成一块等宽小字，塞进对话框的提示里。
+ * 有这一步，用户就不会再对着「未找到 XXX 赋值」猜是哪一环坏了。 */
+function diagHtml(e) {
+  var d = e && e.diag;
+  if (!d) return '';
+  var rows = [];
+  rows.push('<i>URL   </i><b>' + esc(d.url || '—') + '</b>');
+  rows.push('<i>状态  </i><b>' + (d.status ? ('HTTP ' + d.status) : '未拿到响应') + '</b>');
+  rows.push('<i>类型  </i>' + esc(d.contentType || '—'));
+  rows.push('<i>长度  </i>' + (d.bytes ? (d.bytes + ' 字符') : '0'));
+  rows.push('<i>开头  </i>' + esc(String(d.head || '').replace(/\s+/g, ' ')));
+  if (d.hint) rows.push('<i>判断  </i>' + esc(d.hint));
+  return '<div class="diag">' + rows.join('\n') + '</div>';
 }
 
 /* ---------------- 抽屉 UI ---------------- */
@@ -1196,7 +1265,6 @@ function renderStore() {
 
   if (document.activeElement !== $('r2Endpoint')) $('r2Endpoint').value = store.r2.endpoint;
   if (document.activeElement !== $('r2Key')) $('r2Key').value = store.r2.key;
-  if (document.activeElement !== $('r2PublicBase')) $('r2PublicBase').value = store.r2.publicBase;
   if (document.activeElement !== $('r2Token')) $('r2Token').value = store.r2.token;
   $('r2UseForImport').checked = !!store.useR2ForImport;
   $('r2Remember').checked = !!store.rememberToken;
@@ -1204,7 +1272,7 @@ function renderStore() {
   var sum = $('storeSummary');
   if (isR2) {
     sum.innerHTML = r2Ready()
-      ? '保存 → <b>R2</b> · <code>' + esc(r2WriteUrl()) + '</code><br>读取 → <code>' + esc(r2ReadUrl()) + '</code>'
+      ? '读 → <code>' + esc(r2ReadUrl()) + '</code><br>写 → <code>' + esc(r2WriteUrl()) + '</code>'
       : '<b>R2 未配置</b>：填入 Worker 地址后点「保存设置」';
   } else {
     sum.innerHTML = '本地 · 保存时下载 <code>config.js</code> 到默认下载目录；导入从本地文件选择';
@@ -1217,14 +1285,24 @@ function collectStoreForm() {
   store.r2.endpoint = $('r2Endpoint').value;
   store.r2.token = $('r2Token').value;
   store.r2.key = $('r2Key').value;
-  store.r2.publicBase = $('r2PublicBase').value;
   store.useR2ForImport = $('r2UseForImport').checked;
   store.rememberToken = $('r2Remember').checked;
+}
+/* 填错成 R2 自定义域是很常见的坑：这里给一句到点上的提醒，不拦着不让人填 */
+function endpointWarn() {
+  var u = normalizeBase(store.r2.endpoint);
+  if (!u) return '';
+  if (/\.r2\.dev$/i.test(u)) {
+    return '这是 R2 的 r2.dev 开发域名，不带 CORS 头，网页读不到。请填 Worker 地址。';
+  }
+  return '';
 }
 function openStore() {
   renderStore();
   if (r2Ready() && !$('r2Status').innerHTML) {
-    r2Status('已配置 Worker：<b>' + esc(normalizeBase(store.r2.endpoint)) + '</b>。点「连接测试」验证读权限。');
+    var w = endpointWarn();
+    r2Status(w ? ('⚠ ' + esc(w)) : ('已配置 Worker：<b>' + esc(normalizeBase(store.r2.endpoint)) + '</b>。点「连接测试」验证读权限。'),
+      w ? 'err' : '');
   }
   $('storeDrawer').classList.remove('hidden');
 }
@@ -1232,15 +1310,20 @@ function closeStore() { $('storeDrawer').classList.add('hidden'); }
 function testR2() {
   collectStoreForm(); saveStore(); renderStore();
   if (!r2Ready()) { r2Status('请先填写 Worker 地址', 'err'); return; }
+  var w = endpointWarn();
+  if (w) { r2Status('⚠ ' + esc(w), 'err'); return; }
   r2Status('正在读取 <b>' + esc(r2ReadUrl()) + '</b> …', 'busy');
   r2Get().then(function (txt) {
-    var n = 0;
-    try { n = Object.keys(parseConfig(txt).SYSTEMS).length; } catch (e) { throw new Error('读到内容但不是有效 config.js：' + e.message); }
+    var n = 0, bytes = 0;
+    try { n = Object.keys(parseConfig(txt).SYSTEMS).length; } catch (e) {
+      var err = new Error('内容能读到，但不是有效 config.js：' + e.message);
+      err.diag = { url: r2ReadUrl(), status: 200, contentType: '（见下）', bytes: txt.length, head: txt.slice(0, 100), hint: '粘贴框里粘一下这段内容，看是不是被改写了。' };
+      throw err;
+    }
     r2Status('读取成功 · ' + txt.length + ' 字符 · ' + n + ' 个系统<br><span style="font-size:11px">'
       + esc(r2ReadUrl()) + '</span>', 'ok');
   }).catch(function (e) {
-    r2Status('读取失败：' + esc(e.message)
-      + '<br><span style="font-size:11px">自定义域未开 CORS 时浏览器读不到，把「公开读取地址」留空改走 Worker</span>', 'err');
+    r2Status(esc(e.message) + diagHtml(e), 'err');
   });
 }
 
@@ -1327,7 +1410,7 @@ function doImport() {
       importBusy = false;
       $('importOk').disabled = false;
       $('importOk').textContent = '重试';
-      dlgNote($('importNote'), 'R2 读取失败：' + esc(e.message), 'err');
+      dlgNote($('importNote'), esc(e.message) + diagHtml(e), 'err');
       showStatus('R2 读取失败：' + e.message, 'err');
     });
   }
@@ -1394,8 +1477,7 @@ function doExport() {
     $('exportOk').textContent = '重试';
     var hint = '';
     if (/401|403/.test(e.message)) hint = '<br><span style="font-size:11px">令牌不匹配：核对 Worker 的环境变量 EDITOR_TOKEN 与这里填的是否一致</span>';
-    else if (/0|Failed to fetch|CORS|网络/.test(e.message)) hint = '<br><span style="font-size:11px">CORS 或网络问题：确认 Worker 已允许来自本页面的跨域 PUT</span>';
-    dlgNote($('exportNote'), 'R2 写入失败：' + esc(e.message) + hint, 'err');
+    dlgNote($('exportNote'), 'R2 写入失败：' + esc(e.message) + hint + diagHtml(e), 'err');
     showStatus('R2 写入失败：' + e.message, 'err');
   });
 }
@@ -1465,7 +1547,7 @@ function init() {
     toast('存储设置已保存');
   });
   $('r2Test').addEventListener('click', testR2);
-  ['r2Endpoint', 'r2Key', 'r2PublicBase'].forEach(function (id) {
+  ['r2Endpoint', 'r2Key'].forEach(function (id) {
     $(id).addEventListener('change', function () { collectStoreForm(); saveStore(); renderStore(); });
   });
   $('r2UseForImport').addEventListener('change', function () { collectStoreForm(); saveStore(); });
@@ -1505,7 +1587,7 @@ function init() {
     getStore: function () {
       return JSON.parse(JSON.stringify({
         target: store.target,
-        r2: { endpoint: store.r2.endpoint, token: store.r2.token, key: store.r2.key, publicBase: store.r2.publicBase },
+        r2: { endpoint: store.r2.endpoint, token: store.r2.token, key: store.r2.key },
         useR2ForImport: store.useR2ForImport, rememberToken: store.rememberToken
       }));
     },

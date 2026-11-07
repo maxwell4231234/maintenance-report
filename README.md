@@ -50,7 +50,7 @@
 | `维保报告生成器-单文件版.html` | 构建产物，**不要手改** | 跑脚本自动生成 |
 | `config-editor.html` | **可视化编辑 `config.js`** 的单文件工具页，双击即用；支持导入 / 保存到本地或 Cloudflare R2 | 不想手写 JS 时用 |
 | `verify_config_editor.js` | 编辑器验证脚本（jsdom，44 项） | 改编辑器后跑 |
-| `verify_r2_storage.js` | 编辑器「本地 / R2 双存储」验证脚本（jsdom + mock fetch，56 项） | 改存储逻辑后跑 |
+| `verify_r2_storage.js` | 编辑器「本地 / R2 双存储」验证脚本（jsdom + mock fetch，62 项） | 改存储逻辑后跑 |
 | `verify_worker.js` | Worker 路由与鉴权验证（假 bucket，28 项） | 改 Worker 后跑 |
 | `cloudflare-worker/` | `config.js` 的 R2 读写中转 Worker + wrangler 配置 | 要用 R2 存储时部署 |
 | `android/` | Android App 源码（WebView 壳 + 服务器配置热更新） | 见 `android/README.md`；APK 作为构建产物不进仓库，发到 Releases |
@@ -80,14 +80,32 @@ R2 配置项（存在浏览器 localStorage）：
 
 | 字段 | 例子 | 说明 |
 |---|---|---|
-| Worker 地址 | `https://config.4231234.xyz` | 读写的入口，填到 `/config.js` 也行，会自动规范 |
+| Worker 地址 | `https://config.4231234.xyz` | **读写都走它**，填根地址或填到 `/config.js` 都行，会自动规范 |
 | 写入令牌 | `X-Editor-Token` | 与 Worker 的 `EDITOR_TOKEN` 一致；**默认不落盘**，需勾「记住令牌」 |
 | 对象键 | `maintenance-report/config.js` | bucket 内的路径 |
-| 公开读取地址 | 留空或 `https://config.4231234.xyz` | 留空则读也走 Worker；填自定义域需该域已开 CORS |
+
+> **只填 Worker 地址，不要填 R2 自定义域。** R2 的公开域名（含 `*.r2.dev`）默认不带
+> CORS 头，网页直连会被浏览器拦掉；有些网络还会往里塞认证页 / 网关页。早期版本曾提供
+> 「公开读取地址」来直连自定义域，**已移除**——留着只会让人踩坑。
 
 > 令牌只放 `X-Editor-Token`、不放 `Authorization`：编辑器用 `file://` 打开时请求带 `Origin: null`，
 > 带 `Authorization` 会触发需要凭据的预检被浏览器直接拦掉。
 > 公共电脑上别勾「记住令牌」。
+
+#### 读不到时，界面会告诉你是哪一环坏了
+
+失败提示不再是一句含糊的「未找到 window.APP_CONFIG 赋值」，而是附带一块**取证信息**：
+
+| 字段 | 用途 |
+|---|---|
+| URL | 到底请求了哪个地址 |
+| 状态 | `HTTP 200` / `HTTP 401` / 未拿到响应 |
+| 类型 | `text/javascript`（正常）/ `text/html`（被拦截）/ `application/json`（Worker 错误回执） |
+| 长度 | 实际拿到多少个字符，`0` 就是空响应 |
+| 开头 | 前 100 字预览，一眼看出是不是认证页、网关页 |
+| 判断 | 按上面几条给出人话结论 |
+
+四种情形现在分别报不同的错：空响应、HTML 拦截页、非 2xx、网络不可达（CORS / 超时）。
 
 **注意：保存到本地是「下载」，不是直接覆盖磁盘文件。** 浏览器出于安全限制不允许网页改写
 项目目录里的文件；要「一键覆盖」请用 R2。
@@ -125,7 +143,7 @@ R2 配置项（存在浏览器 localStorage）：
 | 脚本 | 项数 | 覆盖 |
 |---|---|---|
 | `verify_config_editor.js` | 44 | 默认数据与真实 `config.js` 一致、可视化增删改、导入变体、导出喂给 `app.js`、真实跑 `build_single.py` |
-| `verify_r2_storage.js` | 56 | 存储抽屉、地址规范化、令牌落盘策略、R2 导入、R2 写入的 PUT 头与正文、401 / CORS / 超时失败分支、本地下载 |
+| `verify_r2_storage.js` | 62 | 存储抽屉、地址规范化、令牌落盘策略、R2 导入、R2 写入的 PUT 头与正文、失败诊断（空响应 / HTML 拦截页 / 非 2xx / CORS 分别可辨）、本地下载 |
 | `verify_worker.js` | 28 | Worker 预检、读取、鉴权、内容校验、健康检查、来源白名单 |
 
 运行：`NODE_PATH=<jsdom 的 node_modules 路径> node verify_r2_storage.js`（Worker 脚本用 `node verify_worker.js`）

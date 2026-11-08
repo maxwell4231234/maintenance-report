@@ -4,7 +4,7 @@
 
 ## Android App 下载
 
-**[下载 v1.2 APK](https://github.com/erliujian/maintenance-report/releases/download/v1.2/app-release.apk)** ·
+**[下载 v1.3 APK](https://github.com/erliujian/maintenance-report/releases/download/v1.3/app-release.apk)** ·
 [全部版本](https://github.com/erliujian/maintenance-report/releases)
 
 最低 Android 8.0（API 26）。手机点开下载链接直接安装，或 `adb install -r app-release.apk`。
@@ -197,8 +197,7 @@ remoteConfig: {
 
 - **在线版**：部署后直接可用；`sw.js` 缓存已升到 `wb-report-v6`，老用户刷新后自动拿到新代码。
 - **单文件离线版**：按钮同样存在。联网时点一下会拉服务器模板；完全离线时 8 秒后提示超时并继续用本地模板，不影响使用。
-- **Android App**：已有 Java 层的「同步模板」菜单（拦截注入，不依赖 CORS），**本次未改动 `android/`**，
-  已发布的 v1.2 APK 保持有效。若以后升级 Android assets，注意 `assets/index.html` 带手机版固化补丁，不能直接覆盖。
+- **Android App**：v1.2 及之前只有 Java 层的「同步模板」菜单（拦截注入，不依赖 CORS）；**v1.3 已把网页版资产同步进 `assets/`**，页面内也有「☁ 同步模板」按钮（放在「预览」前），状态标签在「导出」下，并修复了状态栏重叠、取消了「存草稿」按钮。升级 assets 时注意 `assets/index.html` 带手机版固化补丁，不能直接覆盖。
 
 ## 以后如何新增一个设备模板
 

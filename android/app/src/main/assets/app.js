@@ -626,3 +626,102 @@ function saveLocal(){
   }catch(e){}
   setMode(state.mode||"pc");
 })();
+
+/* ==========================================================================
+ * 远程模板同步 —— 网页版工具栏「☁ 同步模板」按钮
+ *
+ * 服务器 config.js 的内容是赋值语句（window.SYSTEMS = {...}），用动态 <script>
+ * 注入执行即可读取，可绕过服务器未开放 Access-Control-Allow-Origin 时 fetch
+ * 会被 CORS 拦掉的限制；与 Android 版「执行远程 config.js」的模型一致。
+ * 只取 window.SYSTEMS，结束后把 window.APP_CONFIG 原样恢复，因此 logo
+ * （单文件版是 base64）、默认值、存储键都不会被服务器改掉。
+ * ========================================================================== */
+const REMOTE_CFG = CFG.remoteConfig || {
+  enabled: true,
+  url: "https://config.4231234.xyz/maintenance-report/config.js",
+  timeoutMs: 8000
+};
+const syncBtn = document.getElementById("btnSyncRemote");
+const syncStatus = document.getElementById("syncStatus");
+
+function setSyncStatus(text, kind){
+  if(!syncStatus) return;
+  syncStatus.textContent = text;
+  syncStatus.className = "sync-status sync-" + (kind || "idle");
+}
+
+/* 结构校验：至少 1 个系统，且每个系统都要有 name 与非空 tpl */
+function isValidSystems(s){
+  if(!s || typeof s !== "object") return false;
+  const ks = Object.keys(s);
+  if(!ks.length) return false;
+  return ks.every(k => s[k] && typeof s[k] === "object" &&
+    typeof s[k].name === "string" && s[k].tpl &&
+    typeof s[k].tpl === "object" && Object.keys(s[k].tpl).length > 0);
+}
+
+function syncRemoteConfig(){
+  if(syncBtn && syncBtn.disabled) return;                 /* 防止重复点击 */
+  if(!REMOTE_CFG.enabled){ setSyncStatus("远程同步已在 config.js 中关闭", "warn"); return; }
+
+  const localApp = window.APP_CONFIG;                     /* 本地外观配置，结束后恢复 */
+  const script = document.createElement("script");
+  let done = false, timer = null;
+
+  const finish = (msg, kind) => {
+    if(done) return; done = true;
+    clearTimeout(timer);
+    try{ if(script.parentNode) script.parentNode.removeChild(script); }catch(e){}
+    window.APP_CONFIG = localApp;                        /* 远程不得覆盖本地默认值 / logo */
+    window.SYSTEMS = SYSTEMS;                           /* 全局与程序持有同一个对象 */
+    if(syncBtn){ syncBtn.disabled = false; syncBtn.textContent = "☁ 同步模板"; }
+    setSyncStatus(msg, kind);
+  };
+
+  if(syncBtn){ syncBtn.disabled = true; syncBtn.textContent = "⏳ 同步中…"; }
+  setSyncStatus("正在从服务器读取模板…", "loading");
+  timer = setTimeout(() => finish("读取超时，仍用本地模板", "warn"), REMOTE_CFG.timeoutMs || 8000);
+
+  script.onload = () => {
+    try{
+      const remote = window.SYSTEMS;
+      if(!isValidSystems(remote)) throw new Error("远程配置结构不合法");
+      /* const SYSTEMS 不能整体重新赋值；原地替换内容，保留所有既有引用 */
+      for(const k in SYSTEMS) delete SYSTEMS[k];
+      for(const k in remote) SYSTEMS[k] = remote[k];
+
+      /* 重建下拉，尽量保留用户当前选择 */
+      const curSys = state.sys, curTpl = state.tpl;
+      sysSelect.innerHTML = '<option value="">— 选择设备系统 —</option>';
+      for(const k in SYSTEMS) sysSelect.add(new Option(SYSTEMS[k].name, k));
+      tplSelect.innerHTML = '<option value="">— 保养类别 —</option>';
+      if(curSys && SYSTEMS[curSys]){
+        sysSelect.value = curSys;
+        for(const k in SYSTEMS[curSys].tpl) tplSelect.add(new Option(SYSTEMS[curSys].tpl[k].name, k));
+        tplSelect.disabled = false;
+        if(curTpl && SYSTEMS[curSys].tpl[curTpl]){
+          tplSelect.value = curTpl;
+          /* 检查项来自模板，刷新成服务器版本；用户输入都在 cover/record/photoPages，不受影响 */
+          state.items = SYSTEMS[curSys].tpl[curTpl].items;
+        }else{
+          state.tpl = ""; tplSelect.value = "";
+        }
+      }else{
+        state.sys = ""; state.tpl = "";
+        sysSelect.value = ""; tplSelect.disabled = true;
+      }
+      render();
+      finish("☁ 服务器模板（" + Object.keys(SYSTEMS).length + " 个系统）", "ok");
+    }catch(e){
+      finish("模板格式有误，仍用本地模板", "warn");
+    }
+  };
+  script.onerror = () => finish("读取失败，仍用本地模板", "warn");
+
+  /* 加时间戳避免命中旧缓存；普通 script 标签不受 CORS 限制，因此无需 crossOrigin */
+  script.src = REMOTE_CFG.url + (REMOTE_CFG.url.indexOf("?") === -1 ? "?" : "&") + "_t=" + Date.now();
+  document.head.appendChild(script);
+}
+
+/* 初始状态：标明当前用的是随页面一起发布的本地模板 */
+setSyncStatus("本地模板", "idle");

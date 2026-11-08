@@ -39,6 +39,15 @@ window.APP_CONFIG = {
   storageKeys: {
     mode: "wb_mode",
     draft: "wb_report_draft"
+  },
+
+  /* 远程模板同步（网页版工具栏「☁ 同步模板」按钮用）
+   * 服务器上的 config.js 是赋值语句，浏览器用动态 <script> 注入读取，不受 CORS 限制。
+   * 只同步 window.SYSTEMS（设备模板），本地外观 / 默认值不会被服务器覆盖。 */
+  remoteConfig: {
+    enabled: true,                 // 设为 false 后按钮只提示，不发请求
+    url: "https://config.4231234.xyz/maintenance-report/config.js",
+    timeoutMs: 8000                // 超时后自动回落本地模板
   }
 };
 

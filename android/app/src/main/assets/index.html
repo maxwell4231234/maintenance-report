@@ -11,11 +11,13 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
-<!-- ==================== Android 专属补丁（开始）====================
-     固定手机填报界面，去掉电脑版切换入口。网页版 index.html 不含这一段。
-     id="wb-android-mobile" 是补丁标记：MainActivity 检测到它就不重复注入。
-     注意：不能删除 #modePC / #modeMB 的 DOM，app.js 的 render() 会直接操作它们。 -->
+<!-- Android 专属补丁（编译期固化）：隐藏电脑/手机切换，强制手机版。
+     id="wb-android-mobile" 是补丁标记：MainActivity 检测到它就不重复注入。 -->
 <style id="wb-android-mobile">.mode-switch{display:none !important}</style>
+<style id="wb-android-mobile-extra">
+  /* Android 界面调整：存草稿按钮已移除，此规则兜底防止旧缓存界面出现 */
+  .btn[onclick*="saveLocal"]{display:none !important;}
+</style>
 </head>
 <body>
 
@@ -34,11 +36,13 @@
     <button class="btn ghost" onclick="addPhotoPage('grid6')">＋ 六宫格页</button>
     <button class="btn ghost" onclick="addPhotoPage('single')">＋ 单张照片页</button>
     <button class="btn red" onclick="clearReport()">清空</button>
-    <button class="btn blue" onclick="saveLocal()">💾 存草稿</button>
+    <button class="btn ghost" id="btnSyncRemote" onclick="syncRemoteConfig()" title="从服务器读取最新设备模板（不覆盖已填内容）">☁ 同步模板</button>
     <button class="btn" style="background:#6a4bd0" onclick="openPreview()">👁 预览</button>
     <button class="btn green" onclick="printPDF()">🖨 导出 PDF</button>
   </span>
-  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。手机模式仅改变填报界面，输出仍是 A4 模板。</div>
+  <!-- Android：模板状态显示在「导出 PDF」下面（toolbar 为 flex-wrap，width:100% 独占一行） -->
+  <span id="syncStatus" class="sync-status sync-idle" title="当前设备模板来源" style="width:100%;">本地模板</span>
+  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。手机模式仅改变填报界面，输出仍是 A4 模板。点「☁ 同步模板」可读取服务器最新模板，已填写内容不会丢失。</div>
 </div>
 
 <div id="editor"></div>
@@ -67,11 +71,9 @@
 </div>
 
 <!-- 加载顺序：配置 → 程序（程序依赖配置项与 window.SYSTEMS） -->
-<!-- Android 专属：必须在 app.js 之前写好 wb_mode（app.js 默认 mode 是 pc） -->
 <script id="wb-android-mobile-pre">(function(){try{localStorage.setItem('wb_mode','mobile');}catch(e){}})();</script>
 <script src="config.js"></script>
 <script src="app.js"></script>
-<!-- Android 专属：兜底 + 劫持 setMode，任何切到 pc 的企图都强制回到 mobile -->
 <script id="wb-android-mobile-post">(function(){
 var sw=document.querySelector('.mode-switch');if(sw)sw.style.display='none';
 try{localStorage.setItem('wb_mode','mobile');}catch(e){}
@@ -80,7 +82,6 @@ localStorage.setItem(CFG.storageKeys.mode,'mobile');}catch(e){}
 try{if(typeof window.setMode==='function'){var orig=window.setMode;
 window.setMode=function(){return orig('mobile');};}setMode('mobile');}catch(e){}
 })();</script>
-<!-- ==================== Android 专属补丁（结束）==================== -->
 <script>
 /* PWA：离线可用（注册失败不影响正常使用） */
 if ('serviceWorker' in navigator) {

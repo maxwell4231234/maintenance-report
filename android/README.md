@@ -7,7 +7,9 @@
 3. 补上 Android WebView 缺失的两个能力：导出 PDF、拍照/选照片
 
 配置服务器：`https://config.4231234.xyz/maintenance-report/`
-**当前版本：1.2（versionCode 3）**
+**当前版本：1.3（versionCode 4）**
+
+> 1.3 界面调整（2026-11-08）：① 修复顶部工具栏与系统通知栏重叠（targetSdk 36 在 Android 15+ 强制 edge-to-edge，根布局加 `fitsSystemWindows`）；② 取消「💾 存草稿」按钮（自动草稿恢复逻辑保留，同步重载前仍会自动保存）；③ 网页内「☁ 同步模板」按钮放在「预览」前；④ 模板来源状态标签移到「导出 PDF」下面独占一行。同时把网页版最新资产（含页面内同步功能）同步进 assets，`assets/index.html` 新增第四段补丁 `wb-android-mobile-extra`。
 
 ---
 
@@ -38,6 +40,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 | 1.0 | 1 | 首版：WebView 壳 + 服务器配置热更新 + 打印/拍照桥接 |
 | 1.1 | 2 | 固化手机版补丁到 assets，真机上去掉「电脑」按钮；版本号改为动态读取 |
 | 1.2 | 3 | 项目新增 `config-editor.html` 可视化编辑 `config.js`；编辑器是独立网页工具，**App 功能与 assets 均无变化**，仅按规则递增版本号 |
+| 1.3 | 4 | 界面调整：状态栏不重叠、去存草稿按钮、同步按钮在预览前、模板状态在导出下；同步网页版资产进 assets |
 
 「关于」里的版本号从 `PackageManager` 动态读（`MainActivity.appVersion()`），改 `build.gradle` 后不用再改文案。
 
@@ -243,11 +246,11 @@ NODE_PATH=<node_modules 路径> node android/.build-helper/verify_mobile_only.js
 
 ---
 
-## 已验证（2026-11-07，v1.2）
+## 已验证（2026-11-08，v1.3）
 
 | 验证项 | 结果 |
 |---|---|
-| `aapt2 dump badging` | `com.crmixc.maintenance`，**versionCode 3 / versionName 1.2**，minSdk 26 / targetSdk 36，标签「维保报告生成器」，启动 Activity `MainActivity` |
+| `aapt2 dump badging` | `com.crmixc.maintenance`，**versionCode 4 / versionName 1.3**，minSdk 26 / targetSdk 36，标签「维保报告生成器」，启动 Activity `MainActivity` |
 | `apksigner verify --verbose` | `Verifies`，**v2 签名 true** |
 | `zipalign -c 4` | OK |
 | APK 内 assets | 9 个文件全部打包；`assets/index.html` **4727 B**（网页版 3394 B + 补丁），其余 8 个与网页版一致 |

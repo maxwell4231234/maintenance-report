@@ -31,6 +31,12 @@ body{background:#525659;font-family:"Microsoft YaHei","PingFang SC",sans-serif;f
 .mode-switch button{border-radius:0;background:transparent;color:#ccc;}
 .mode-switch button.on{background:var(--orange);color:#fff;}
 .hint{color:#bbb;font-size:12px;width:100%;}
+/* 远程模板同步状态（工具栏深色背景） */
+.sync-status{font-size:12px;padding:5px 12px;border-radius:12px;white-space:nowrap;line-height:1.4;}
+.sync-idle{background:#4a4d52;color:#ddd;}
+.sync-loading{background:#5a4a1e;color:#ffe08a;}
+.sync-ok{background:#1e462d;color:#a8e6bb;}
+.sync-warn{background:#5a2a24;color:#ffb4a8;}
 
 /* ========== A4 页面 ========== */
 .page{width:210mm;height:296mm;background:#fff;margin:16px auto;
@@ -188,6 +194,7 @@ body.mobile .extra-items .extra-row input{font-size:15px;padding:8px 10px;border
     <input type="checkbox" id="oppoChk" style="width:16px;height:16px;cursor:pointer;"> 是否需要 OPPO 审核
   </label>
   <span style="display:flex;gap:8px;flex-wrap:wrap;">
+    <button class="btn ghost" id="btnSyncRemote" onclick="syncRemoteConfig()" title="从服务器读取最新设备模板（不覆盖已填内容）">☁ 同步模板</button>
     <button class="btn ghost" onclick="addPhotoPage('grid6')">＋ 六宫格页</button>
     <button class="btn ghost" onclick="addPhotoPage('single')">＋ 单张照片页</button>
     <button class="btn red" onclick="clearReport()">清空</button>
@@ -195,7 +202,8 @@ body.mobile .extra-items .extra-row input{font-size:15px;padding:8px 10px;border
     <button class="btn" style="background:#6a4bd0" onclick="openPreview()">👁 预览</button>
     <button class="btn green" onclick="printPDF()">🖨 导出 PDF</button>
   </span>
-  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。手机模式仅改变填报界面，输出仍是 A4 模板。</div>
+  <span id="syncStatus" class="sync-status sync-idle" title="当前设备模板来源">本地模板</span>
+  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。手机模式仅改变填报界面，输出仍是 A4 模板。点「☁ 同步模板」可读取服务器最新模板，已填写内容不会丢失。</div>
 </div>
 
 <div id="editor"></div>
@@ -267,6 +275,15 @@ window.APP_CONFIG = {
   storageKeys: {
     mode: "wb_mode",
     draft: "wb_report_draft"
+  },
+
+  /* 远程模板同步（网页版工具栏「☁ 同步模板」按钮用）
+   * 服务器上的 config.js 是赋值语句，浏览器用动态 <script> 注入读取，不受 CORS 限制。
+   * 只同步 window.SYSTEMS（设备模板），本地外观 / 默认值不会被服务器覆盖。 */
+  remoteConfig: {
+    enabled: true,                 // 设为 false 后按钮只提示，不发请求
+    url: "https://config.4231234.xyz/maintenance-report/config.js",
+    timeoutMs: 8000                // 超时后自动回落本地模板
   }
 };
 
@@ -992,6 +1009,105 @@ function saveLocal(){
   }catch(e){}
   setMode(state.mode||"pc");
 })();
+
+/* ==========================================================================
+ * 远程模板同步 —— 网页版工具栏「☁ 同步模板」按钮
+ *
+ * 服务器 config.js 的内容是赋值语句（window.SYSTEMS = {...}），用动态 <script>
+ * 注入执行即可读取，可绕过服务器未开放 Access-Control-Allow-Origin 时 fetch
+ * 会被 CORS 拦掉的限制；与 Android 版「执行远程 config.js」的模型一致。
+ * 只取 window.SYSTEMS，结束后把 window.APP_CONFIG 原样恢复，因此 logo
+ * （单文件版是 base64）、默认值、存储键都不会被服务器改掉。
+ * ========================================================================== */
+const REMOTE_CFG = CFG.remoteConfig || {
+  enabled: true,
+  url: "https://config.4231234.xyz/maintenance-report/config.js",
+  timeoutMs: 8000
+};
+const syncBtn = document.getElementById("btnSyncRemote");
+const syncStatus = document.getElementById("syncStatus");
+
+function setSyncStatus(text, kind){
+  if(!syncStatus) return;
+  syncStatus.textContent = text;
+  syncStatus.className = "sync-status sync-" + (kind || "idle");
+}
+
+/* 结构校验：至少 1 个系统，且每个系统都要有 name 与非空 tpl */
+function isValidSystems(s){
+  if(!s || typeof s !== "object") return false;
+  const ks = Object.keys(s);
+  if(!ks.length) return false;
+  return ks.every(k => s[k] && typeof s[k] === "object" &&
+    typeof s[k].name === "string" && s[k].tpl &&
+    typeof s[k].tpl === "object" && Object.keys(s[k].tpl).length > 0);
+}
+
+function syncRemoteConfig(){
+  if(syncBtn && syncBtn.disabled) return;                 /* 防止重复点击 */
+  if(!REMOTE_CFG.enabled){ setSyncStatus("远程同步已在 config.js 中关闭", "warn"); return; }
+
+  const localApp = window.APP_CONFIG;                     /* 本地外观配置，结束后恢复 */
+  const script = document.createElement("script");
+  let done = false, timer = null;
+
+  const finish = (msg, kind) => {
+    if(done) return; done = true;
+    clearTimeout(timer);
+    try{ if(script.parentNode) script.parentNode.removeChild(script); }catch(e){}
+    window.APP_CONFIG = localApp;                        /* 远程不得覆盖本地默认值 / logo */
+    window.SYSTEMS = SYSTEMS;                           /* 全局与程序持有同一个对象 */
+    if(syncBtn){ syncBtn.disabled = false; syncBtn.textContent = "☁ 同步模板"; }
+    setSyncStatus(msg, kind);
+  };
+
+  if(syncBtn){ syncBtn.disabled = true; syncBtn.textContent = "⏳ 同步中…"; }
+  setSyncStatus("正在从服务器读取模板…", "loading");
+  timer = setTimeout(() => finish("读取超时，仍用本地模板", "warn"), REMOTE_CFG.timeoutMs || 8000);
+
+  script.onload = () => {
+    try{
+      const remote = window.SYSTEMS;
+      if(!isValidSystems(remote)) throw new Error("远程配置结构不合法");
+      /* const SYSTEMS 不能整体重新赋值；原地替换内容，保留所有既有引用 */
+      for(const k in SYSTEMS) delete SYSTEMS[k];
+      for(const k in remote) SYSTEMS[k] = remote[k];
+
+      /* 重建下拉，尽量保留用户当前选择 */
+      const curSys = state.sys, curTpl = state.tpl;
+      sysSelect.innerHTML = '<option value="">— 选择设备系统 —</option>';
+      for(const k in SYSTEMS) sysSelect.add(new Option(SYSTEMS[k].name, k));
+      tplSelect.innerHTML = '<option value="">— 保养类别 —</option>';
+      if(curSys && SYSTEMS[curSys]){
+        sysSelect.value = curSys;
+        for(const k in SYSTEMS[curSys].tpl) tplSelect.add(new Option(SYSTEMS[curSys].tpl[k].name, k));
+        tplSelect.disabled = false;
+        if(curTpl && SYSTEMS[curSys].tpl[curTpl]){
+          tplSelect.value = curTpl;
+          /* 检查项来自模板，刷新成服务器版本；用户输入都在 cover/record/photoPages，不受影响 */
+          state.items = SYSTEMS[curSys].tpl[curTpl].items;
+        }else{
+          state.tpl = ""; tplSelect.value = "";
+        }
+      }else{
+        state.sys = ""; state.tpl = "";
+        sysSelect.value = ""; tplSelect.disabled = true;
+      }
+      render();
+      finish("☁ 服务器模板（" + Object.keys(SYSTEMS).length + " 个系统）", "ok");
+    }catch(e){
+      finish("模板格式有误，仍用本地模板", "warn");
+    }
+  };
+  script.onerror = () => finish("读取失败，仍用本地模板", "warn");
+
+  /* 加时间戳避免命中旧缓存；普通 script 标签不受 CORS 限制，因此无需 crossOrigin */
+  script.src = REMOTE_CFG.url + (REMOTE_CFG.url.indexOf("?") === -1 ? "?" : "&") + "_t=" + Date.now();
+  document.head.appendChild(script);
+}
+
+/* 初始状态：标明当前用的是随页面一起发布的本地模板 */
+setSyncStatus("本地模板", "idle");
 
 </script>
 <!-- 单文件离线版：未注册 Service Worker -->

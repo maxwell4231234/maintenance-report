@@ -20,6 +20,12 @@ body{background:#525659;font-family:"Microsoft YaHei","PingFang SC",sans-serif;f
 .mode-switch button{border-radius:0;background:transparent;color:#ccc;}
 .mode-switch button.on{background:var(--orange);color:#fff;}
 .hint{color:#bbb;font-size:12px;width:100%;}
+/* 远程模板同步状态（工具栏深色背景） */
+.sync-status{font-size:12px;padding:5px 12px;border-radius:12px;white-space:nowrap;line-height:1.4;}
+.sync-idle{background:#4a4d52;color:#ddd;}
+.sync-loading{background:#5a4a1e;color:#ffe08a;}
+.sync-ok{background:#1e462d;color:#a8e6bb;}
+.sync-warn{background:#5a2a24;color:#ffb4a8;}
 
 /* ========== A4 页面 ========== */
 .page{width:210mm;height:296mm;background:#fff;margin:16px auto;

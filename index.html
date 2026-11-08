@@ -26,6 +26,7 @@
     <input type="checkbox" id="oppoChk" style="width:16px;height:16px;cursor:pointer;"> 是否需要 OPPO 审核
   </label>
   <span style="display:flex;gap:8px;flex-wrap:wrap;">
+    <button class="btn ghost" id="btnSyncRemote" onclick="syncRemoteConfig()" title="从服务器读取最新设备模板（不覆盖已填内容）">☁ 同步模板</button>
     <button class="btn ghost" onclick="addPhotoPage('grid6')">＋ 六宫格页</button>
     <button class="btn ghost" onclick="addPhotoPage('single')">＋ 单张照片页</button>
     <button class="btn red" onclick="clearReport()">清空</button>
@@ -33,7 +34,8 @@
     <button class="btn" style="background:#6a4bd0" onclick="openPreview()">👁 预览</button>
     <button class="btn green" onclick="printPDF()">🖨 导出 PDF</button>
   </span>
-  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。手机模式仅改变填报界面，输出仍是 A4 模板。</div>
+  <span id="syncStatus" class="sync-status sync-idle" title="当前设备模板来源">本地模板</span>
+  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。手机模式仅改变填报界面，输出仍是 A4 模板。点「☁ 同步模板」可读取服务器最新模板，已填写内容不会丢失。</div>
 </div>
 
 <div id="editor"></div>

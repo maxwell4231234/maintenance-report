@@ -51,6 +51,7 @@
 | `config-editor.html` | **可视化编辑 `config.js`** 的单文件工具页，双击即用；支持导入 / 保存到本地或 Cloudflare R2 | 不想手写 JS 时用 |
 | `verify_config_editor.js` | 编辑器验证脚本（jsdom，44 项） | 改编辑器后跑 |
 | `verify_r2_storage.js` | 编辑器「本地 / R2 双存储」验证脚本（jsdom + mock fetch，62 项） | 改存储逻辑后跑 |
+| `verify_remote_sync.js` | 网页版「☁ 同步模板」验证脚本（jsdom，45 项） | 改同步逻辑后跑 |
 | `verify_worker.js` | Worker 路由与鉴权验证（假 bucket，28 项） | 改 Worker 后跑 |
 | `cloudflare-worker/` | `config.js` 的 R2 读写中转 Worker + wrangler 配置 | 要用 R2 存储时部署 |
 | `android/` | Android App 源码（WebView 壳 + 服务器配置热更新） | 见 `android/README.md`；APK 作为构建产物不进仓库，发到 Releases |
@@ -116,7 +117,7 @@ R2 配置项（存在浏览器 localStorage）：
 | 保养类别 | 每个系统下新增 / 删除 / 排序 / 改名；类别标识 key 可改 |
 | 检查项 | 一个文本框一行一条，可从 Excel / 文档直接粘贴整列；空行自动忽略 |
 | 材料 | 多行文本 |
-| 全局设置 | `APP_CONFIG` 的 logo / 页脚 / 默认值 / 压缩参数 / 六宫格数 / 存储键名 |
+| 全局设置 | `APP_CONFIG` 的 logo / 页脚 / 默认值 / 压缩参数 / 六宫格数 / 存储键名 / **远程同步开关·地址·超时** |
 | 导入导出 | 导入 `config.js`（本地文件 / R2 / 粘贴三选，支持注释、单引号、尾逗号）、保存（本地下载 / 写入 R2）、预览代码、复制、重置 |
 
 **重要：页面改的是浏览器里的数据，不会自动写回项目文件。**
@@ -132,7 +133,7 @@ R2 配置项（存在浏览器 localStorage）：
    - 选 **本地** → 下载 `config.js`，覆盖项目根目录同名文件，再走 2、3 步
    - 选 **R2** → 直接写入线上，App / 网页立即吃到新模板（刷新即生效），只需补做第 2 步同步单文件版
 2. 执行 `python3 build_single.py`，重新生成单文件离线版
-3. 若改的是本地文件，把新 `config.js` 传到服务器 / R2（Android App 启动时自动拉取最新模板）
+3. 若改的是本地文件，把新 `config.js` 传到服务器 / R2（Android App 启动时自动拉取；网页版点「☁ 同步模板」可立即拉取）
 4. 若想在线也能用编辑器，把 `config-editor.html` 一并上传到网站、访问 `/config-editor.html` 即可。
    它是独立页面，**不必加入 `sw.js` 的 `ASSETS`**，主应用 9 个部署文件清单不变
 
@@ -145,8 +146,59 @@ R2 配置项（存在浏览器 localStorage）：
 | `verify_config_editor.js` | 44 | 默认数据与真实 `config.js` 一致、可视化增删改、导入变体、导出喂给 `app.js`、真实跑 `build_single.py` |
 | `verify_r2_storage.js` | 62 | 存储抽屉、地址规范化、令牌落盘策略、R2 导入、R2 写入的 PUT 头与正文、失败诊断（空响应 / HTML 拦截页 / 非 2xx / CORS 分别可辨）、本地下载 |
 | `verify_worker.js` | 28 | Worker 预检、读取、鉴权、内容校验、健康检查、来源白名单 |
+| `verify_remote_sync.js` | 45 | 网页版远程模板同步：成功同步、SYSTEMS 原地替换、数据保留、APP_CONFIG 保护、5 类兜底、单文件版 |
 
-运行：`NODE_PATH=<jsdom 的 node_modules 路径> node verify_r2_storage.js`（Worker 脚本用 `node verify_worker.js`）
+运行：`NODE_PATH=<jsdom 的 node_modules 路径> node verify_r2_storage.js`（Worker 脚本用 `node verify_worker.js`；远程同步用 `node verify_remote_sync.js`）
+
+## 网页版从服务器同步模板（☁ 同步模板）
+
+工具栏新增「☁ 同步模板」按钮：**点一下读取服务器上的最新 `config.js`，立刻换掉设备模板**，
+不用重新部署网页、不用改本地文件、不用刷新页面。旁边的状态标签显示当前模板来源。
+
+| 状态标签 | 含义 |
+|---|---|
+| `本地模板`（灰） | 刚打开页面，用的是随页面一起发布的 `config.js` |
+| `正在从服务器读取模板…`（黄） | 请求中，按钮暂时禁用，防止重复点击 |
+| `☁ 服务器模板（N 个系统）`（绿） | 已加载服务器模板 |
+| `读取失败 / 读取超时 / 模板格式有误`（红） | 自动回落本地模板，不影响继续填报 |
+
+### 为什么用 `<script>` 注入而不是 `fetch()`
+
+配置服务器 `https://config.4231234.xyz/maintenance-report/config.js` 没有返回
+`Access-Control-Allow-Origin`，浏览器里 `fetch()` 跨域会被 CORS 拦掉。而 `config.js` 本身就是
+`window.SYSTEMS = {...}` 这样的赋值语句，用动态 `<script src>` 注入执行不受 CORS 限制——
+这与 Android App 的「执行远程 config.js」是同一套模型。URL 带 `_t=时间戳` 避免命中旧缓存，
+Service Worker 也会跳过跨域请求，不缓存它。
+
+### 同步了什么、保护了什么
+
+- **只同步 `window.SYSTEMS`**（设备系统、保养类别、检查项、材料）。本地 `window.APP_CONFIG`
+  在同步结束后原样恢复，所以 logo（单文件版里是 base64）、页脚、默认值、存储键都不会被服务器改掉。
+- **已填内容不丢**：封面、维保记录、补充项、照片都在 `state.cover/record/photoPages`，
+  同步只重建下拉并刷新检查项文本；当前系统/类别若在新模板里仍存在就保留选择，不存在才自动清空。
+- **校验与超时**：服务器配置至少要有 1 个系统，且每个系统含 `name` 和非空 `tpl`，否则判为格式错误；
+  默认 8 秒超时。任一失败都回落本地模板。
+
+### 配置项（`config.js` → `APP_CONFIG.remoteConfig`）
+
+```js
+remoteConfig: {
+  enabled: true,                 // false = 关闭按钮，不发请求
+  url: "https://config.4231234.xyz/maintenance-report/config.js",
+  timeoutMs: 8000                // 超时后自动回落本地模板
+}
+```
+
+这三个字段在 `config-editor.html` 的「全局设置」里也能直接编辑。
+
+> 安全提示：远程 `config.js` 会被当作 JS 执行，**只填你自己可控的服务器地址**。
+
+### 两个版本与 Android
+
+- **在线版**：部署后直接可用；`sw.js` 缓存已升到 `wb-report-v6`，老用户刷新后自动拿到新代码。
+- **单文件离线版**：按钮同样存在。联网时点一下会拉服务器模板；完全离线时 8 秒后提示超时并继续用本地模板，不影响使用。
+- **Android App**：已有 Java 层的「同步模板」菜单（拦截注入，不依赖 CORS），**本次未改动 `android/`**，
+  已发布的 v1.2 APK 保持有效。若以后升级 Android assets，注意 `assets/index.html` 带手机版固化补丁，不能直接覆盖。
 
 ## 以后如何新增一个设备模板
 

@@ -30,7 +30,8 @@ if(!window.SYSTEMS){
 const state = {
   mode: localStorage.getItem(CFG.storageKeys.mode) || "pc",
   sys:"", tpl:"",
-  cover:{titlePrefix:"",dept:CFG.defaults.dept,date:fmtToday(),archiver:"",reviewer:"",oppo:false,oppoReviewer:""},
+  /* month：报告月份，显示为「XXXX维保检查记录表(10月)」，默认当前月 */
+  cover:{titlePrefix:"",month:String(new Date().getMonth()+1),dept:CFG.defaults.dept,date:fmtToday(),archiver:"",reviewer:"",oppo:false,oppoReviewer:""},
   record:{devNo:"",devName:"",devModel:"",devLoc:"",careType:"",careTime:"",owner:"",vendor:"",worker:"",
           materials:"",extraItems:[],testRun:"",remark:CFG.defaults.remark,seq:"",reviewer:"",reviewDate:fmtToday()},
   items:[],           // 来自模板的检查项
@@ -47,30 +48,67 @@ function setPath(o,p,v){const ks=p.split(".");let t=o;for(let i=0;i<ks.length-1;
 /* ============ 顶部下拉 ============ */
 const SYSTEMS = window.SYSTEMS || {};
 const sysSelect=document.getElementById("sysSelect"), tplSelect=document.getElementById("tplSelect");
-for(const k in SYSTEMS) sysSelect.add(new Option(SYSTEMS[k].name,k));
-sysSelect.onchange=()=>{
+
+/* 草稿恢复 / 打开项目文件 / 同步远程模板时置 true：这些场景是「程序在恢复数据」，
+   不是用户主动切换模板，不能弹确认框，也不能把照片清掉。 */
+let photoResetLock=false;
+function hasPhotos(){ return state.photoPages.some(p=>p.slots.some(s=>s.img)); }
+function confirmPhotoReset(what){
+  if(photoResetLock || !hasPhotos()) return true;
+  return confirm(`切换${what}会清空已上传的照片（封面和设备信息会保留），确定继续？`);
+}
+/* 重建「设备系统」下拉（初始加载 / 同步模板后用），keep 为要保留的选择 */
+function buildSysOptions(keep){
+  sysSelect.innerHTML='<option value="">— 选择设备系统 —</option>';
+  for(const k in SYSTEMS) sysSelect.add(new Option(SYSTEMS[k].name,k));
+  const ok=!!(keep && SYSTEMS[keep]);
+  if(ok) sysSelect.value=keep;
+  return ok;
+}
+function buildTplOptions(sysKey,keep){
   tplSelect.innerHTML='<option value="">— 保养类别 —</option>';
-  state.sys=sysSelect.value; state.tpl="";
-  if(state.sys){for(const k in SYSTEMS[state.sys].tpl)tplSelect.add(new Option(SYSTEMS[state.sys].tpl[k].name,k));tplSelect.disabled=false;}
-  else tplSelect.disabled=true;
-  applyTemplate();
+  if(!sysKey||!SYSTEMS[sysKey]){ tplSelect.disabled=true; return false; }
+  for(const k in SYSTEMS[sysKey].tpl) tplSelect.add(new Option(SYSTEMS[sysKey].tpl[k].name,k));
+  tplSelect.disabled=false;
+  const ok=!!(keep && SYSTEMS[sysKey].tpl[keep]);
+  if(ok) tplSelect.value=keep;
+  return ok;
+}
+buildSysOptions("");
+
+sysSelect.onchange=()=>{
+  const next=sysSelect.value;
+  if(next!==state.sys && !confirmPhotoReset("设备系统")){ sysSelect.value=state.sys; return; }
+  state.sys=next; state.tpl="";
+  buildTplOptions(state.sys);
+  applyTemplate(true); /* 换系统 = 开始新报告，清空上一份报告的照片 */
 };
-tplSelect.onchange=()=>{state.tpl=tplSelect.value;applyTemplate();};
+tplSelect.onchange=()=>{
+  const next=tplSelect.value;
+  if(next!==state.tpl && !confirmPhotoReset("保养类别")){ tplSelect.value=state.tpl; return; }
+  state.tpl=next;
+  applyTemplate(true); /* 换类别同理清空照片 */
+};
 
 /* OPPO 审核开关（默认不勾选） */
 const oppoChk=document.getElementById("oppoChk");
 oppoChk.checked=!!state.cover.oppo;
 oppoChk.onchange=()=>{state.cover.oppo=oppoChk.checked;render();};
 
-function applyTemplate(){
+/* resetPhotos=true：用户切换系统/类别时清空照片页，避免上一份报告的照片残留到新模板里 */
+function applyTemplate(resetPhotos){
   const t=tplObj(), sys=state.sys?SYSTEMS[state.sys]:null;
-  if(!sys||!t){render();return;}
-  const m=new Date().getMonth()+1;
+  if(!sys||!t){
+    state.items=[];
+    if(resetPhotos) state.photoPages=[];
+    render();return;
+  }
   state.cover.titlePrefix=sys.short; /* 标题前缀，可清空留白 */
   state.record.careType=t.name;
   state.record.materials=t.materials;
   state.items=t.items;
   if(!state.record.extraItems||!state.record.extraItems.length) state.record.extraItems=[""];
+  if(resetPhotos) state.photoPages=[];
   if(state.photoPages.length===0) state.photoPages=[newPhotoPage("grid6")];
   render();
 }
@@ -160,7 +198,7 @@ function coverPage(){
   const c=state.cover;
   return el(`<div class="page">${headerHTML()}
     <div class="page-body">
-      <div class="cover-title">${blankInput("cover.titlePrefix",c.titlePrefix)}维保检查记录表</div>
+      <div class="cover-title">${blankInput("cover.titlePrefix",c.titlePrefix)}维保检查记录表${monthSelect(c)}</div>
       <div class="cover-form">
         ${coverRow("存档部门","cover.dept",c.dept)}
         ${coverRow("存档日期","cover.date",c.date,"date")}
@@ -170,6 +208,17 @@ function coverPage(){
       </div>
     </div>${footerHTML()}
   </div>`);
+}
+/* 报告月份下拉：与标题连读为「XXXX维保检查记录表(10月)」 */
+function monthSelect(c){
+  const cur=String(c.month||new Date().getMonth()+1);
+  let o="";
+  for(let i=1;i<=12;i++) o+=`<option value="${i}"${String(i)===cur?" selected":""}>${i}月</option>`;
+  return `(<select class="month-sel" data-bind="cover.month" title="选择报告月份">${o}</select>)`;
+}
+/* 打印/预览版用静态文字（select 无法打印成文字） */
+function monthStatic(c){
+  return `(${esc(c.month||new Date().getMonth()+1)}月)`;
 }
 function blankInput(path,val=""){
   return `<span class="title-blank"><input data-bind="${path}" value="${esc(val)}"></span>`;
@@ -196,7 +245,7 @@ function recordPage(){
   const itemsHTML=state.items.map((t,i)=>`${i+1}、${esc(t)}（　　）`).join("<br>");
   return el(`<div class="page">${headerHTML()}
     <div class="page-body">
-      <div class="record-title">${blankInput("cover.titlePrefix",state.cover.titlePrefix)}维保检查记录表</div>
+      <div class="record-title">${blankInput("cover.titlePrefix",state.cover.titlePrefix)}维保检查记录表${monthSelect(state.cover)}</div>
       <div class="meta-line">
         <span>编号：<b>${esc(sys.docNo)}</b></span><span>版本：<b>${esc(sys.version)}</b></span>
         <span>生效日期：${esc(sys.effDate)}</span><span>序号：${bind("record.seq",r.seq)}</span>
@@ -294,6 +343,7 @@ function renderMobile(){
   editor.innerHTML=`<div class="mform">
     <div class="mcard"><h3>封面信息</h3>
       ${mrow("标题前缀（显示为 ___维保检查记录表）","cover.titlePrefix",c.titlePrefix,"留空则只显示下划线")}
+      ${mrowMonth("报告月份（标题显示为「XXX维保检查记录表(10月)」）",c)}
       <div class="mgrid">
         ${mrow("存档部门","cover.dept",c.dept)}
         ${mrow("存档日期","cover.date",c.date,"","date")}
@@ -333,8 +383,8 @@ function renderMobile(){
     </div>
     <div class="mcard"><h3>维保照片</h3>${photoCards}
       <div class="madd">
-        <button style="background:#555" onclick="addPhotoPage('grid6')">＋ 六宫格照片页</button>
-        <button style="background:#1a73e8" onclick="addPhotoPage('single')">＋ 单张照片页</button>
+        <button style="background:#555" onclick="batchPickPhotos('grid6')">＋ 六宫格照片</button>
+        <button style="background:#1a73e8" onclick="batchPickPhotos('single')">＋ 单张照片</button>
       </div>
     </div>
     <div class="hint" style="text-align:center;color:#999">导出 PDF 仍按 A4 模板排版，与电脑版输出一致</div>
@@ -345,6 +395,12 @@ function mrow(label,path,val,ph="",type=""){
 }
 function mrowA(label,path,val,ph=""){
   return `<div class="mrow"><label>${label}</label><textarea data-bind="${path}" ${ph?`placeholder="${esc(ph)}"`:""}>${esc(val)}</textarea></div>`;
+}
+function mrowMonth(label,c){
+  const cur=String(c.month||new Date().getMonth()+1);
+  let o="";
+  for(let i=1;i<=12;i++) o+=`<option value="${i}"${String(i)===cur?" selected":""}>${i}月</option>`;
+  return `<div class="mrow"><label>${label}</label><select data-bind="cover.month">${o}</select></div>`;
 }
 
 /* ============ 事件委托（双模式共用） ============ */
@@ -362,6 +418,13 @@ editor.addEventListener("input",e=>{
     clearTimeout(stretchTimer);
     stretchTimer=setTimeout(stretchAndWarn,250);
   }
+  queueAutoSave();
+});
+/* 下拉类字段（封面月份等）走 change 事件：只更新数据、不重渲染，避免下拉被重建后失去焦点 */
+editor.addEventListener("change",e=>{
+  const t=e.target;
+  if(t.tagName==="SELECT" && t.dataset.bind) setPath(state,t.dataset.bind,t.value);
+  queueAutoSave();
 });
 /* 点击/聚焦最后一条补充项时，自动向下生成新的一条 */
 editor.addEventListener("focusin",e=>{
@@ -451,6 +514,63 @@ async function pickPhoto(pi,si){
   inp.click();
 }
 
+/* ============ 批量添加照片（一次可选 6/9/12 张等） ============ */
+/* 限制并发解码：十几张 1600px 的图同时解压容易把手机内存吃满 */
+async function compressAll(files,limit,onProgress){
+  const out=new Array(files.length);
+  let next=0, done=0;
+  async function worker(){
+    while(true){
+      const i=next++;
+      if(i>=files.length) return;
+      try{ out[i]=await compressImage(files[i]); }catch(e){ out[i]=null; }
+      done++;
+      if(onProgress) onProgress(done,files.length);
+    }
+  }
+  const n=Math.max(1,Math.min(limit||3,files.length));
+  await Promise.all(Array.from({length:n},worker));
+  return out;
+}
+/* 分配落位槽：先填现有同类型页的空格，不足再按页新建 */
+function allocateSlots(type,count){
+  const targets=[];
+  state.photoPages.forEach(pg=>{
+    if(pg.type!==type) return;
+    pg.slots.forEach((s,si)=>{ if(!s.img && targets.length<count) targets.push({pg,si}); });
+  });
+  while(targets.length<count){
+    const np=newPhotoPage(type);
+    state.photoPages.push(np);
+    for(let i=0;i<np.slots.length && targets.length<count;i++) targets.push({pg:np,si:i});
+  }
+  return targets;
+}
+/* type='grid6'：每页 6 张自动分页；type='single'：每张一页 */
+function batchPickPhotos(type){
+  if(!state.sys||!tplObj()){alert("请先选择设备系统和保养类别");return;}
+  const inp=document.createElement("input");
+  inp.type="file"; inp.accept="image/*"; inp.multiple=true;
+  inp.onchange=async()=>{
+    const files=[...inp.files]; if(!files.length) return;
+    const targets=allocateSlots(type,files.length);
+    targets.forEach(t=>{ t.pg.slots[t.si].loading=true; });
+    render();
+    toast(`正在处理 ${files.length} 张照片…`);
+    const datas=await compressAll(files,3,(d,n)=>{ if(d===n||d%3===0) toast(`正在处理照片 ${d}/${n}…`); });
+    let ok=0,fail=0;
+    datas.forEach((data,i)=>{
+      const t=targets[i]; if(!t) return;
+      const slot=t.pg.slots[t.si];
+      slot.loading=false;
+      if(data){ slot.img=data; ok++; } else fail++;
+    });
+    render();
+    toast(fail ? `已添加 ${ok} 张，${fail} 张读取失败` : `已添加 ${ok} 张照片`);
+  };
+  inp.click();
+}
+
 /* ============ 增删照片页 ============ */
 function addPhotoPage(type){
   if(!tplObj()){alert("请先选择设备系统和保养类别");return;}
@@ -464,7 +584,8 @@ function delPage(idx){ // idx: 0=封面 1=记录表 ≥2=照片页
 function clearReport(){
   if(!confirm("确定清空当前报告？"))return;
   sysSelect.value="";tplSelect.value="";tplSelect.disabled=true;
-  state.sys="";state.tpl="";state.photoPages=[];
+  state.sys="";state.tpl="";state.photoPages=[];state.items=[];
+  state.record.extraItems=[""];
   render();
 }
 
@@ -474,6 +595,7 @@ function render(){
   document.getElementById("modePC").classList.toggle("on",state.mode==="pc");
   document.getElementById("modeMB").classList.toggle("on",state.mode==="mobile");
   if(state.mode==="mobile") renderMobile(); else renderPC();
+  queueAutoSave();
 }
 
 /* ============ 渲染 A4 页面（预览与打印共用同一套逻辑） ============ */
@@ -487,7 +609,7 @@ function buildPages(){
     .map(([lab,val])=>`<div class="cover-row"><div class="cover-label">${lab}：</div>
       <div class="cover-line"><div class="static">${esc(val)}</div></div></div>`).join("");
   frag.appendChild(el(`<div class="page">${headerHTML()}<div class="page-body">
-    <div class="cover-title">${blankStatic(c.titlePrefix)}维保检查记录表</div>
+    <div class="cover-title">${blankStatic(c.titlePrefix)}维保检查记录表${monthStatic(c)}</div>
     <div class="cover-form">${coverRows}</div>
   </div>${footerHTML()}</div>`));
   /* 记录表 */
@@ -495,7 +617,7 @@ function buildPages(){
   const itemsHTML=[...state.items,...state.record.extraItems.filter(x=>x.trim())]
     .map((tt,i)=>`${i+1}、${esc(tt)}（　　）`).join("<br>");
   frag.appendChild(el(`<div class="page">${headerHTML()}<div class="page-body">
-    <div class="record-title">${blankStatic(c.titlePrefix)}维保检查记录表</div>
+    <div class="record-title">${blankStatic(c.titlePrefix)}维保检查记录表${monthStatic(c)}</div>
     <div class="meta-line"><span>编号：<b>${esc(sys.docNo)}</b></span><span>版本：<b>${esc(sys.version)}</b></span>
       <span>生效日期：${esc(sys.effDate)}</span><span>序号：${esc(r.seq)}</span></div>
     <table class="form">
@@ -601,31 +723,171 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowLeft"||e.key==="PageUp") gotoPage(pvIdx-1);
 });
 
-/* ============ 草稿 ============ */
-function saveLocal(){
+/* ============ 轻提示（不打断操作） ============ */
+let toastTimer=null;
+function toast(msg){
+  const box=document.getElementById("toast");
+  if(!box) return;
+  box.textContent=msg;
+  box.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>box.classList.remove("show"), 2800);
+}
+
+/* ============ 草稿：自动保存 + 手动保存 ============ */
+/* draftReady 在首次恢复完成后才置 true，避免启动阶段用空 state 覆盖已有草稿 */
+let draftReady=false, autoSaveTimer=null;
+
+function draftPayload(){
+  return {sys:state.sys,tpl:state.tpl,cover:state.cover,record:state.record,photoPages:state.photoPages};
+}
+function draftTextOnly(p){
+  return {...p, photoPages:p.photoPages.map(pg=>({...pg,slots:pg.slots.map(s=>({...s,img:null}))}))};
+}
+/* 写入 localStorage；照片超限（浏览器约 5MB）时降级为只存文字。
+   返回 'full' | 'text' | 'fail' */
+function writeDraft(silent){
+  const p=draftPayload();
   try{
-    localStorage.setItem(CFG.storageKeys.draft,JSON.stringify({sys:state.sys,tpl:state.tpl,cover:state.cover,record:state.record,photoPages:state.photoPages}));
-    alert("草稿已保存（含照片）到本地浏览器");
+    localStorage.setItem(CFG.storageKeys.draft,JSON.stringify(p));
+    return "full";
   }catch(e){
-    try{ // 照片超出浏览器容量时降级：仅存文字
-      localStorage.setItem(CFG.storageKeys.draft,JSON.stringify({sys:state.sys,tpl:state.tpl,cover:state.cover,record:state.record,photoPages:state.photoPages.map(p=>({...p,slots:p.slots.map(s=>({...s,img:null}))}))}));
-      alert("文字内容已保存；照片体积过大未能保存，请重新上传或尽快导出 PDF");
-    }catch(e2){alert("保存失败："+e2.message);}
+    try{
+      localStorage.setItem(CFG.storageKeys.draft,JSON.stringify(draftTextOnly(p)));
+      if(!silent) alert("文字内容已保存；照片体积过大（浏览器本地存储约 5MB）未能保存。\n建议点「📦 存项目」保存项目文件，照片会一起存进文件。");
+      return "text";
+    }catch(e2){
+      if(!silent) alert("保存失败："+e2.message);
+      return "fail";
+    }
   }
 }
+function queueAutoSave(){
+  if(!draftReady) return;
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer=setTimeout(()=>{
+    const r=writeDraft(true);
+    if(r==="text") toast("⚠ 照片过多，草稿只存了文字；建议点「📦 存项目」保存完整文件");
+  }, 700);
+}
+function saveLocal(){
+  const r=writeDraft(false);
+  if(r==="full") alert("草稿已保存（含照片）到本地浏览器");
+}
+
 (function restore(){
-  try{
-    const d=JSON.parse(localStorage.getItem(CFG.storageKeys.draft)||"null");
-    if(d&&d.sys&&SYSTEMS[d.sys]){
+  let d=null;
+  try{ d=JSON.parse(localStorage.getItem(CFG.storageKeys.draft)||"null"); }catch(e){ d=null; }
+  if(d&&d.sys&&SYSTEMS[d.sys]){
+    photoResetLock=true; /* 恢复数据不是用户切换模板：不弹确认、不清照片 */
+    try{
       sysSelect.value=d.sys; sysSelect.dispatchEvent(new Event("change"));
       if(d.tpl&&SYSTEMS[d.sys].tpl[d.tpl]){tplSelect.value=d.tpl;tplSelect.dispatchEvent(new Event("change"));}
       Object.assign(state.cover,d.cover||{}); Object.assign(state.record,d.record||{});
+      if(!state.cover.month) state.cover.month=String(new Date().getMonth()+1); /* 兼容旧草稿 */
       oppoChk.checked=!!state.cover.oppo;
       state.photoPages=(d.photoPages&&d.photoPages.length)?d.photoPages:[newPhotoPage("grid6")];
-    }
-  }catch(e){}
+    }catch(e){}
+    photoResetLock=false;
+  }
   setMode(state.mode||"pc");
+  draftReady=true; /* 此后任何改动才允许自动写入 */
 })();
+
+/* ==========================================================================
+ * 项目文件（.json）—— 解决「导出 PDF 后想改内容只能重填」
+ *
+ * PDF 是只读成品，本项目真正可编辑的是 state 这份数据。导出 PDF 的同时
+ * 存一份项目文件（含文字 + 照片 base64），以后用「📂 打开项目」读回来，
+ * 现场完全恢复，改完再导一次即可，不必重填。
+ * 文件名形如：维保报告_电梯_10月.json
+ * ========================================================================== */
+const PROJECT_APP="wb-report", PROJECT_VER=1;
+
+function projectFileName(){
+  const sys=SYSTEMS[state.sys];
+  const short=(sys&&sys.short)||"报告";
+  const m=state.cover.month||String(new Date().getMonth()+1);
+  return `维保报告_${short}_${m}月.json`;
+}
+/* UTF-8 字符串 → base64（分块，避免大文件一次 apply 爆栈） */
+function b64utf8(s){
+  const bytes=new TextEncoder().encode(s);
+  let bin="";
+  const CH=0x8000;
+  for(let i=0;i<bytes.length;i+=CH) bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+CH));
+  return btoa(bin);
+}
+function exportProject(){
+  if(!state.sys||!tplObj()){alert("请先选择设备系统和保养类别");return;}
+  const sys=SYSTEMS[state.sys], t=tplObj();
+  const data={
+    app:PROJECT_APP, version:PROJECT_VER,
+    exportedAt:new Date().toISOString(),
+    meta:{sysName:sys.name,sysShort:sys.short,docNo:sys.docNo,tplName:t.name},
+    sys:state.sys, tpl:state.tpl,
+    cover:state.cover, record:state.record, photoPages:state.photoPages
+  };
+  const name=projectFileName(), text=JSON.stringify(data);
+  /* Android WebView 里 blob 下载不可靠，优先交给原生保存 */
+  if(window.AndroidBridge && typeof window.AndroidBridge.saveProject==="function"){
+    try{
+      window.AndroidBridge.saveProject(name,b64utf8(text));
+      toast("项目文件已保存："+name);
+      return;
+    }catch(e){ /* 落回浏览器下载 */ }
+  }
+  const blob=new Blob([text],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url; a.download=name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+  toast("已导出："+name);
+}
+function importProject(){
+  const inp=document.createElement("input");
+  inp.type="file"; inp.accept=".json,application/json";
+  inp.onchange=()=>{
+    const f=inp.files[0]; if(!f) return;
+    const rd=new FileReader();
+    rd.onload=()=>{
+      let d=null;
+      try{ d=JSON.parse(String(rd.result)); }
+      catch(e){ alert("打开失败：文件内容不是合法的项目文件"); return; }
+      try{ applyProjectData(d); }
+      catch(e){ alert("打开失败："+e.message); }
+    };
+    rd.onerror=()=>alert("读取文件失败，请重新选择");
+    rd.readAsText(f);
+  };
+  inp.click();
+}
+function applyProjectData(d){
+  if(!d || d.app!==PROJECT_APP) throw new Error("这不是本工具导出的项目文件");
+  if(!d.sys || !SYSTEMS[d.sys]) throw new Error("文件里的设备系统在本机模板中不存在（"+(d.sys||"空")+"）\n请先点「☁ 同步模板」更新模板后重试");
+  if(!d.tpl || !SYSTEMS[d.sys].tpl[d.tpl]) throw new Error("文件里的保养类别在本机模板中不存在（"+(d.tpl||"空")+"）\n请先点「☁ 同步模板」更新模板后重试");
+  const curDoc = SYSTEMS[d.sys].docNo;
+  const oldDoc = d.meta && d.meta.docNo;
+
+  photoResetLock=true; /* 恢复数据，不弹「切换会清空照片」确认 */
+  try{
+    sysSelect.value=d.sys; sysSelect.dispatchEvent(new Event("change"));
+    tplSelect.value=d.tpl; tplSelect.dispatchEvent(new Event("change"));
+    Object.assign(state.cover,d.cover||{});
+    Object.assign(state.record,d.record||{});
+    if(!state.cover.month) state.cover.month=String(new Date().getMonth()+1); /* 兼容早期文件 */
+    oppoChk.checked=!!state.cover.oppo;
+    state.photoPages=(d.photoPages&&d.photoPages.length)?d.photoPages:[newPhotoPage("grid6")];
+  } finally { photoResetLock=false; }
+
+  render();
+  const n=state.photoPages.reduce((a,p)=>a+p.slots.filter(s=>s.img).length,0);
+  toast(`已打开项目文件（${n} 张照片），改完可直接导出 PDF`);
+  if(oldDoc && curDoc && oldDoc!==curDoc){
+    setTimeout(()=>alert("提示：该文件保存时的模板编号是 "+oldDoc+"，当前模板是 "+curDoc+"；\n检查项已按当前模板重新生成。"),120);
+  }
+}
 
 /* ==========================================================================
  * 远程模板同步 —— 网页版工具栏「☁ 同步模板」按钮

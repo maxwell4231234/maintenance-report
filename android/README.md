@@ -7,7 +7,9 @@
 3. 补上 Android WebView 缺失的两个能力：导出 PDF、拍照/选照片
 
 配置服务器：`https://config.4231234.xyz/maintenance-report/`
-**当前版本：1.3（versionCode 4）**
+**当前版本：1.4（versionCode 5）**
+
+> 1.4 可回改 + 填报体验（2026-11-14）：① **自动草稿**——任何输入/换页/换照片后 0.7 秒自动存入 localStorage，关掉 App 再打开内容还在（不再依赖手动「存草稿」按钮）；② **项目文件**——「📦 存项目」把整份报告（文字 + 照片 base64）保存到手机「下载」目录，文件名 `维保报告_电梯_10月.json`；「📂 打开项目」选回该文件即完整恢复，改完再导一次 PDF，不必重填；③ **批量加照片**——「＋ 六宫格」「＋ 单张」支持一次多选（6/9/12 张自动分页）；④ 切换设备系统或保养类别会清空上一份报告的照片（有照片时二次确认）；⑤ 字体统一**仿宋**；⑥ 封面与记录表标题增加**月份下拉**，显示为「电梯维保检查记录表(10月)」。
 
 > 1.3 界面调整（2026-11-08）：① 修复顶部工具栏与系统通知栏重叠（targetSdk 36 在 Android 15+ 强制 edge-to-edge，根布局加 `fitsSystemWindows`）；② 取消「💾 存草稿」按钮（自动草稿恢复逻辑保留，同步重载前仍会自动保存）；③ 网页内「☁ 同步模板」按钮放在「预览」前；④ 模板来源状态标签移到「导出 PDF」下面独占一行。同时把网页版最新资产（含页面内同步功能）同步进 assets，`assets/index.html` 新增第四段补丁 `wb-android-mobile-extra`。
 
@@ -41,6 +43,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 | 1.1 | 2 | 固化手机版补丁到 assets，真机上去掉「电脑」按钮；版本号改为动态读取 |
 | 1.2 | 3 | 项目新增 `config-editor.html` 可视化编辑 `config.js`；编辑器是独立网页工具，**App 功能与 assets 均无变化**，仅按规则递增版本号 |
 | 1.3 | 4 | 界面调整：状态栏不重叠、去存草稿按钮、同步按钮在预览前、模板状态在导出下；同步网页版资产进 assets |
+| 1.4 | 5 | 自动草稿 + 项目文件（存/开，可回改）、批量加照片、切换模板清空照片、仿宋字体、标题月份下拉；assets 同步网页版 |
 
 「关于」里的版本号从 `PackageManager` 动态读（`MainActivity.appVersion()`），改 `build.gradle` 后不用再改文案。
 
@@ -164,11 +167,22 @@ android/
 | 封面、维保记录表、照片页（A4） | 网页原样渲染 |
 | 填报模式 | **固定手机模式**，电脑版切换入口已隐藏（见上节）；输出仍为 A4 |
 | 预览（← → 翻页、Esc 关闭） | 网页原样；**Android 返回键也能关预览** |
-| 照片上传 + 自动压缩 | `onShowFileChooser` → 拍照 / 相册，压缩逻辑仍是网页的 |
-| 草稿 | `localStorage`（`domStorageEnabled = true`），仅存本机 |
+| 照片上传 + 自动压缩 | `onShowFileChooser` → 拍照 / 相册；**支持多选**（`EXTRA_ALLOW_MULTIPLE`），按每页 6 张自动分页 |
+| 草稿 | **自动保存**到 `localStorage`（`domStorageEnabled = true`），仅存本机；手动「存草稿」按钮已移除 |
+| 项目文件（可回改） | **📦 存项目** → `AndroidBridge.saveProject()` 写公共「下载」目录；**📂 打开项目** → `onShowFileChooser` 选 `.json`（文件选择器按 `accept` 自动切到文件模式） |
 | 导出 PDF | `window.print()` → 系统打印服务 → 选「保存为 PDF」 |
-| 同步模板 | 右上角菜单（App 新增） |
+| 同步模板 | 右上角菜单（App 新增）+ 页面内「☁ 同步模板」按钮 |
 | 配置来源查看 | 右上角菜单（App 新增） |
+
+### 项目文件存在哪
+
+点 **「📦 存项目」** 后，文件写入手机公共 **「下载 / Download」** 目录，文件名形如
+`维保报告_电梯_10月.json`（系统简称 + 月份），提示条会显示保存结果。
+
+- Android 10+ 走 `MediaStore.Downloads`，**不需要存储权限**；
+- Android 9 及以下写入 `Environment.DIRECTORY_DOWNLOADS`，首次会申请存储权限。
+
+用文件管理器或微信都能找到并转发。想继续改时点 **「📂 打开项目」** 选中该文件即可，照片不用重传。
 
 ### 导出 PDF 的操作
 
@@ -246,16 +260,16 @@ NODE_PATH=<node_modules 路径> node android/.build-helper/verify_mobile_only.js
 
 ---
 
-## 已验证（2026-11-08，v1.3）
+## 已验证（2026-11-14，v1.4）
 
 | 验证项 | 结果 |
 |---|---|
-| `aapt2 dump badging` | `com.crmixc.maintenance`，**versionCode 4 / versionName 1.3**，minSdk 26 / targetSdk 36，标签「维保报告生成器」，启动 Activity `MainActivity` |
+| `aapt2 dump badging` | `com.crmixc.maintenance`，**versionCode 5 / versionName 1.4**，minSdk 26 / targetSdk 36，标签「维保报告生成器」，启动 Activity `MainActivity` |
 | `apksigner verify --verbose` | `Verifies`，**v2 签名 true** |
 | `zipalign -c 4` | OK |
-| APK 内 assets | 9 个文件全部打包；`assets/index.html` **4727 B**（网页版 3394 B + 补丁），其余 8 个与网页版一致 |
+| APK 内 assets | 9 个文件全部打包；`assets/index.html` 为网页版 + 4 段 Android 补丁，`style.css` / `config.js` / `app.js` / `sw.js` 与网页版逐字一致 |
 | **补丁确实进 APK** | `unzip -p APK assets/index.html` 能查到 `wb-android-mobile` / `-pre` / `-post` 三段标记与 `setMode` 劫持代码 |
-| APK 体积 | 784191 B / 766 KB，零第三方依赖 |
+| APK 体积 | **792487 B / 774 KB**，零第三方依赖；SHA256 `6e13bfa7a0e066ab9e09d79e0a14a3cdfaf7325077d589ce7e534974e7a770aa` |
 | dex | 含 `MOBILE_MARK`、`injectMobileOnly`、`appVersion` |
 | 远程配置可达性 | `https://config.4231234.xyz/maintenance-report/config.js` → HTTP 200 / 9576 bytes / `text/javascript` |
 | 配置热更新 | jsdom 模拟服务器新增 `testDevice` 模板 + 模拟 `shouldInterceptRequest` 注入 → 新增下拉项、检查项、编号、标题前缀、材料全部渲染正确，**13 项检查全过** |
@@ -263,6 +277,8 @@ NODE_PATH=<node_modules 路径> node android/.build-helper/verify_mobile_only.js
 | 手机版补丁 | `.build-helper/verify_mobile_only.js` → **43 项全过**：网页版对照组默认 `pc`、assets 固化版与运行时兜底版均默认 `mobile`、切换入口隐藏、`setMode('pc')` 被劫持、渲染 `.mform` 无 `.page`、幂等、版本规则 |
 | 网页版源码未受影响 | 根目录 `index.html` 仍原样、双模式可用，不含 `wb-android-mobile` 标记 |
 | `config.js` 可视化编辑器 | `verify_config_editor.js` → **44 项全过**：默认数据与真实 `config.js` 一致、可视化增删改、导入变体、导出喂给 `app.js`、真实运行 `build_single.py`（编辑器导出 → 单文件版） |
+| 1.4 专项（`.build-helper/verify_v14.js`） | **40 项全过**：assets 与网页版一致、4 段补丁齐全、无「存草稿」按钮、批量/项目文件按钮就位、`MainActivity` 含 `saveProject` + `MediaStore.Downloads` + `EXTRA_ALLOW_MULTIPLE` + json accept 识别、运行时手机版渲染与月份下拉正常 |
+| 可回改（`verify_editable_report.js`） | **74 项全过**：自动草稿（含启动阶段不覆盖旧草稿）、项目文件命名/结构/导入恢复、切换模板清空照片（含取消回滚）、6/9/12 张批量分页、月份下拉、仿宋字体、单文件版一致性 |
 | 真机安装 | **未做**——`adb devices` 输出为空，无连接设备 |
 
 复现验证：

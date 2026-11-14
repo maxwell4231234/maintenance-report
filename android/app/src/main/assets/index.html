@@ -15,7 +15,8 @@
      id="wb-android-mobile" 是补丁标记：MainActivity 检测到它就不重复注入。 -->
 <style id="wb-android-mobile">.mode-switch{display:none !important}</style>
 <style id="wb-android-mobile-extra">
-  /* Android 界面调整：存草稿按钮已移除，此规则兜底防止旧缓存界面出现 */
+  /* Android 界面调整：不提供「存草稿」按钮（填报内容已自动保存）；
+     此规则兜底，防止旧缓存或未来网页版改动把按钮带回来 */
   .btn[onclick*="saveLocal"]{display:none !important;}
 </style>
 </head>
@@ -33,8 +34,10 @@
     <input type="checkbox" id="oppoChk" style="width:16px;height:16px;cursor:pointer;"> 是否需要 OPPO 审核
   </label>
   <span style="display:flex;gap:8px;flex-wrap:wrap;">
-    <button class="btn ghost" onclick="addPhotoPage('grid6')">＋ 六宫格页</button>
-    <button class="btn ghost" onclick="addPhotoPage('single')">＋ 单张照片页</button>
+    <button class="btn ghost" onclick="batchPickPhotos('grid6')" title="一次可选多张照片，自动按每页 6 张分页">＋ 六宫格</button>
+    <button class="btn ghost" onclick="batchPickPhotos('single')" title="一次可选多张照片，每张单独一页">＋ 单张</button>
+    <button class="btn ghost" onclick="exportProject()" title="导出可再次编辑的项目文件（.json，含照片），保存到手机「下载」目录">📦 存项目</button>
+    <button class="btn ghost" onclick="importProject()" title="打开之前保存的项目文件，继续修改后重新导出 PDF">📂 打开项目</button>
     <button class="btn red" onclick="clearReport()">清空</button>
     <button class="btn ghost" id="btnSyncRemote" onclick="syncRemoteConfig()" title="从服务器读取最新设备模板（不覆盖已填内容）">☁ 同步模板</button>
     <button class="btn" style="background:#6a4bd0" onclick="openPreview()">👁 预览</button>
@@ -42,8 +45,11 @@
   </span>
   <!-- Android：模板状态显示在「导出 PDF」下面（toolbar 为 flex-wrap，width:100% 独占一行） -->
   <span id="syncStatus" class="sync-status sync-idle" title="当前设备模板来源" style="width:100%;">本地模板</span>
-  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。手机模式仅改变填报界面，输出仍是 A4 模板。点「☁ 同步模板」可读取服务器最新模板，已填写内容不会丢失。</div>
+  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。填报内容会自动存为草稿；导出 PDF 后想改内容，先点「📦 存项目」保存到「下载」目录，以后用「📂 打开项目」接着改，不用重填。</div>
 </div>
+
+<!-- 轻提示（自动保存、批量导入进度等，不打断操作） -->
+<div id="toast" class="no-print"></div>
 
 <div id="editor"></div>
 <div id="printArea"></div>

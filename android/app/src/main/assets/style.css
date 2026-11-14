@@ -2,7 +2,9 @@
 :root{--orange:#f08300;}
 *{box-sizing:border-box;margin:0;padding:0;}
 html,body{height:100%;}
-body{background:#525659;font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:14px;}
+/* 全局字体：仿宋（Windows「仿宋/FangSong」、macOS「STFangsong」、Linux 回落到衬线体）。
+   A4 页面、打印输出、手机填报界面全部继承此字体。 */
+body{background:#525659;font-family:"FangSong","仿宋","FangSong_GB2312","仿宋_GB2312","STFangsong","华文仿宋","Songti SC",serif;font-size:14px;}
 
 /* ========== 顶部工具栏 ========== */
 .toolbar{position:sticky;top:0;z-index:100;background:#2d2f33;color:#fff;
@@ -47,6 +49,13 @@ body{background:#525659;font-family:"Microsoft YaHei","PingFang SC",sans-serif;f
   width:8em;border:none;border-bottom:1.5pt solid #000;outline:none;
   font-size:inherit;font-weight:700;font-family:inherit;text-align:center;background:transparent;}
 .title-blank .static{display:inline-block;}
+/* 封面 / 记录表标题里的「月份」下拉：伪装成带下划线的粗体文字，与标题连读为「XXXX维保检查记录表(10月)」 */
+.month-sel{border:none;border-bottom:1.5pt solid #000;outline:none;
+  font-size:inherit;font-weight:700;font-family:inherit;color:inherit;line-height:1.2;
+  text-align:center;text-align-last:center;background:transparent;
+  appearance:none;-webkit-appearance:none;-moz-appearance:none;
+  width:3.9em;padding:0 1px;margin:0 1px;cursor:pointer;vertical-align:baseline;}
+.month-sel::-ms-expand{display:none;}
 /* 补充检查项列表 */
 .extra-items .extra-row{display:flex;gap:4mm;margin-top:1.5mm;align-items:center;}
 .extra-items .extra-row input{flex:1;border:none;border-bottom:1px dashed #bbb;outline:none;
@@ -110,9 +119,9 @@ body.mobile .toolbar h1{font-size:14px;}
 .mrow{margin-bottom:10px;}
 .mrow:last-child{margin-bottom:0;}
 .mrow>label{display:block;font-size:13px;color:#666;margin-bottom:4px;}
-.mrow input,.mrow textarea{width:100%;padding:9px 10px;border:1px solid #ddd;border-radius:6px;
+.mrow input,.mrow textarea,.mrow select{width:100%;padding:9px 10px;border:1px solid #ddd;border-radius:6px;
   font-size:15px;font-family:inherit;outline:none;background:#fafafa;}
-.mrow input:focus,.mrow textarea:focus{border-color:var(--orange);background:#fff;}
+.mrow input:focus,.mrow textarea:focus,.mrow select:focus{border-color:var(--orange);background:#fff;}
 .mrow textarea{min-height:70px;resize:vertical;}
 .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 @media (max-width:420px){.mgrid{grid-template-columns:1fr;}}
@@ -152,6 +161,14 @@ body.mobile .extra-items .extra-row input{font-size:15px;padding:8px 10px;border
 #previewBox{display:flex;flex-direction:column;gap:16px;transition:transform .12s ease;}
 #previewBox .page{margin:0;box-shadow:0 6px 24px rgba(0,0,0,.55);flex:none;}
 .pv-tip{color:#9aa0a6;font-size:12px;}
+
+/* ========== 轻提示（自动草稿、批量导入进度） ========== */
+#toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);
+  background:rgba(28,30,34,.95);color:#fff;padding:11px 20px;border-radius:8px;
+  font-size:13.5px;line-height:1.5;z-index:900;max-width:82vw;text-align:center;
+  opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease;
+  box-shadow:0 6px 20px rgba(0,0,0,.35);}
+#toast.show{opacity:1;transform:translate(-50%,0);}
 
 /* ========== 打印（与屏幕模式无关，恒为 A4 模板） ========== */
 #printArea{display:none;}

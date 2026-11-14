@@ -16,6 +16,7 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.webkit.JavascriptInterface;
@@ -35,6 +36,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -78,6 +80,8 @@ public class MainActivity extends Activity {
     private Toolbar toolbar;
     private ValueCallback<Uri[]> filePathCallback;
     private ValueCallback<Uri[]> pendingFileCallback;
+    /** 最近一次 <input type=file> 的参数：用于判断 accept（照片 / json）与是否多选 */
+    private WebChromeClient.FileChooserParams pendingParams;
     private Uri cameraImageUri;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
 
@@ -181,7 +185,7 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView webView,
                                              ValueCallback<Uri[]> callback,
                                              FileChooserParams params) {
-                return startFileChooser(callback);
+                return startFileChooser(callback, params);
             }
         });
     }
@@ -248,6 +252,59 @@ public class MainActivity extends Activity {
         public void showToast(String msg) {
             runOnUiThread(() -> toast(msg));
         }
+
+        /**
+         * 保存项目文件（.json，含照片 base64）。
+         * WebView 里 <a download> + blob 不可用，所以由原生写入「下载」目录。
+         * 由 app.js 的 exportProject() 调用，参数为文件名与 base64(UTF-8 JSON)。
+         */
+        @JavascriptInterface
+        public void saveProject(final String fileName, final String base64Data) {
+            runOnUiThread(() -> {
+                try {
+                    byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                    String saved = writeToDownloads(safeFileName(fileName), bytes);
+                    toast("已保存到「下载」：" + saved);
+                } catch (Exception e) {
+                    toast("保存失败：" + e.getMessage());
+                }
+            });
+        }
+    }
+
+    /** 只保留文件名，防止路径穿越；非法字符替换为下划线 */
+    private String safeFileName(String name) {
+        if (name == null || name.trim().isEmpty()) return "维保报告.json";
+        String base = name.replaceAll("[\\\\/:*?\"<>|\\r\\n]", "_").trim();
+        if (!base.toLowerCase(Locale.ROOT).endsWith(".json")) base = base + ".json";
+        return base;
+    }
+
+    /** 写入公共「下载」目录：Android 10+ 走 MediaStore（无需权限），9 及以下写真实目录 */
+    private String writeToDownloads(String fileName, byte[] data) throws Exception {
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+            cv.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+            cv.put(MediaStore.Downloads.IS_PENDING, 1);
+            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri == null) throw new Exception("无法创建下载文件");
+            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                if (os == null) throw new Exception("无法写入下载目录");
+                os.write(data);
+            }
+            cv.clear();
+            cv.put(MediaStore.Downloads.IS_PENDING, 0);
+            getContentResolver().update(uri, cv, null, null);
+            return fileName;
+        }
+        File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        if (!dir.exists() && !dir.mkdirs()) throw new Exception("下载目录不可用");
+        File out = new File(dir, fileName);
+        try (FileOutputStream fos = new FileOutputStream(out)) {
+            fos.write(data);
+        }
+        return out.getAbsolutePath();
     }
 
     /** 导出 PDF：交给系统打印服务，用户选「保存为 PDF」，A4 无边距 */
@@ -275,9 +332,10 @@ public class MainActivity extends Activity {
     // ======================================================================
     // 照片选择 / 拍照
     // ======================================================================
-    private boolean startFileChooser(ValueCallback<Uri[]> cb) {
+    private boolean startFileChooser(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams params) {
         if (filePathCallback != null) filePathCallback.onReceiveValue(null);
         filePathCallback = cb;
+        pendingParams = params;
 
         // Android 9 及以下写入 MediaStore 需要存储权限；10+ 分区存储不需要
         if (Build.VERSION.SDK_INT < 29
@@ -291,14 +349,46 @@ public class MainActivity extends Activity {
         return launchChooser(true);
     }
 
+    /** 读取页面 <input> 的 accept / 是否多选，决定用图片选择器还是文件选择器 */
     private boolean launchChooser(boolean allowCapture) {
+        WebChromeClient.FileChooserParams params = pendingParams;
+        String[] accepts = null;
+        try {
+            accepts = params != null ? params.getAcceptTypes() : null;
+        } catch (Exception ignored) {
+        }
+        boolean wantJson = false;
+        if (accepts != null) {
+            for (String a : accepts) {
+                if (a != null && a.toLowerCase(Locale.ROOT).contains("json")) {
+                    wantJson = true;
+                    break;
+                }
+            }
+        }
+        boolean multiple = false;
+        try {
+            multiple = params != null
+                    && params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE;
+        } catch (Exception ignored) {
+        }
+
         Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("image/*");
+        if (wantJson) {
+            // 项目文件：部分文件管理器把 .json 标成 text/plain 或 octet-stream，这里一并放行
+            pick.setType("*/*");
+            pick.putExtra(Intent.EXTRA_MIME_TYPES,
+                    new String[]{"application/json", "text/plain", "application/octet-stream"});
+        } else {
+            pick.setType("image/*");
+            // 批量添加照片：允许一次多选
+            if (multiple) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        }
 
         Intent capture = null;
         cameraImageUri = null;
-        if (allowCapture) {
+        if (allowCapture && !wantJson) {
             try {
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.Images.Media.DISPLAY_NAME,
@@ -324,7 +414,9 @@ public class MainActivity extends Activity {
 
         Intent chooser = new Intent(Intent.ACTION_CHOOSER);
         chooser.putExtra(Intent.EXTRA_INTENT, pick);
-        chooser.putExtra(Intent.EXTRA_TITLE, "选择照片（拍照或从相册选）");
+        chooser.putExtra(Intent.EXTRA_TITLE, wantJson
+                ? "选择项目文件（.json）"
+                : (multiple ? "选择照片（可一次多选）" : "选择照片（拍照或从相册选）"));
         if (capture != null) {
             chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{capture});
         }

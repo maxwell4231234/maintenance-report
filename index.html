@@ -27,15 +27,17 @@
   </label>
   <span style="display:flex;gap:8px;flex-wrap:wrap;">
     <button class="btn ghost" id="btnSyncRemote" onclick="syncRemoteConfig()" title="从服务器读取最新设备模板（不覆盖已填内容）">☁ 同步模板</button>
-    <button class="btn ghost" onclick="addPhotoPage('grid6')">＋ 六宫格页</button>
-    <button class="btn ghost" onclick="addPhotoPage('single')">＋ 单张照片页</button>
+    <button class="btn ghost" onclick="batchPickPhotos('grid6')" title="一次可选多张照片，自动按每页 6 张分页">＋ 六宫格</button>
+    <button class="btn ghost" onclick="batchPickPhotos('single')" title="一次可选多张照片，每张单独一页">＋ 单张</button>
+    <button class="btn ghost" onclick="exportProject()" title="导出可再次编辑的项目文件（.json，含照片），导出 PDF 后想改内容就用它">📦 存项目</button>
+    <button class="btn ghost" onclick="importProject()" title="打开之前保存的项目文件，继续修改后重新导出 PDF">📂 打开项目</button>
     <button class="btn red" onclick="clearReport()">清空</button>
-    <button class="btn blue" onclick="saveLocal()">💾 存草稿</button>
+    <button class="btn blue" onclick="saveLocal()">💾 草稿</button>
     <button class="btn" style="background:#6a4bd0" onclick="openPreview()">👁 预览</button>
     <button class="btn green" onclick="printPDF()">🖨 导出 PDF</button>
   </span>
   <span id="syncStatus" class="sync-status sync-idle" title="当前设备模板来源">本地模板</span>
-  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。手机模式仅改变填报界面，输出仍是 A4 模板。点「☁ 同步模板」可读取服务器最新模板，已填写内容不会丢失。</div>
+  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。手机模式仅改变填报界面，输出仍是 A4 模板。点「☁ 同步模板」可读取服务器最新模板，已填写内容不会丢失。填报内容会自动存为草稿；导出 PDF 后想改内容，请先点「📦 存项目」保存项目文件，以后用「📂 打开项目」即可接着改，不用重填。</div>
 </div>
 
 <div id="editor"></div>
@@ -62,6 +64,9 @@
     <div id="pvSpacer"></div>
   </div>
 </div>
+
+<!-- 轻提示（自动保存、批量导入进度等，不打断操作） -->
+<div id="toast" class="no-print"></div>
 
 <!-- 加载顺序：配置 → 程序（程序依赖配置项与 window.SYSTEMS） -->
 <script src="config.js"></script>

@@ -938,11 +938,18 @@ function syncRemoteConfig(){
     window.SYSTEMS = SYSTEMS;                           /* 全局与程序持有同一个对象 */
     if(syncBtn){ syncBtn.disabled = false; syncBtn.textContent = "☁ 同步模板"; }
     setSyncStatus(msg, kind);
+    /* 地址与原因挂在 title 上：鼠标悬停即可看到到底在请求哪个 URL */
+    if(syncStatus){
+      syncStatus.title = "请求地址：" + REMOTE_CFG.url + "\n" + msg +
+        (kind === "warn" ? "\n\n排查：打开同目录 diagnose.html" : "");
+    }
+    if(kind === "warn") console.warn("[同步模板]", msg, REMOTE_CFG.url);
   };
 
   if(syncBtn){ syncBtn.disabled = true; syncBtn.textContent = "⏳ 同步中…"; }
   setSyncStatus("正在从服务器读取模板…", "loading");
-  timer = setTimeout(() => finish("读取超时，仍用本地模板", "warn"), REMOTE_CFG.timeoutMs || 8000);
+  const tmo = REMOTE_CFG.timeoutMs || 8000;
+  timer = setTimeout(() => finish("读取超时（" + Math.round(tmo / 1000) + "s），仍用本地模板", "warn"), tmo);
 
   script.onload = () => {
     try{
@@ -975,15 +982,25 @@ function syncRemoteConfig(){
       render();
       finish("☁ 服务器模板（" + Object.keys(SYSTEMS).length + " 个系统）", "ok");
     }catch(e){
-      finish("模板格式有误，仍用本地模板", "warn");
+      finish("服务器模板结构不完整，仍用本地模板", "warn");
     }
   };
-  script.onerror = () => finish("读取失败，仍用本地模板", "warn");
+  script.onerror = () => finish("服务器不可达，仍用本地模板", "warn");
 
   /* 加时间戳避免命中旧缓存；普通 script 标签不受 CORS 限制，因此无需 crossOrigin */
   script.src = REMOTE_CFG.url + (REMOTE_CFG.url.indexOf("?") === -1 ? "?" : "&") + "_t=" + Date.now();
   document.head.appendChild(script);
 }
 
-/* 初始状态：标明当前用的是随页面一起发布的本地模板 */
-setSyncStatus("本地模板", "idle");
+/* 初始状态：标明当前用的是随页面一起发布的本地模板。
+ * 若 config.js 里的地址仍是已弃用的域名，直接标出来，避免「同步一直失败却看不出原因」。 */
+const STALE_HOSTS = ["4231234.xyz"];
+const staleUrl = (() => {
+  const u = REMOTE_CFG.url || "";
+  return STALE_HOSTS.some(h => u.indexOf(h) !== -1);
+})();
+setSyncStatus(staleUrl ? "本地模板 · 地址已过期" : "本地模板", "idle");
+if(syncStatus && REMOTE_CFG.url){
+  syncStatus.title = "请求地址：" + REMOTE_CFG.url +
+    (staleUrl ? "\n该域名已弃用，请更新 config.js 的 remoteConfig.url" : "");
+}

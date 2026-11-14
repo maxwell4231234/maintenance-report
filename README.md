@@ -57,7 +57,9 @@
 | `config-editor.html` | **可视化编辑 `config.js`** 的单文件工具页，双击即用；支持导入 / 保存到本地或 Cloudflare R2 | 不想手写 JS 时用 |
 | `verify_config_editor.js` | 编辑器验证脚本（jsdom，44 项） | 改编辑器后跑 |
 | `verify_r2_storage.js` | 编辑器「本地 / R2 双存储」验证脚本（jsdom + mock fetch，62 项） | 改存储逻辑后跑 |
-| `verify_remote_sync.js` | 网页版「☁ 同步模板」验证脚本（jsdom，45 项） | 改同步逻辑后跑 |
+| `verify_remote_sync.js` | 网页版「☁ 同步模板」验证脚本（jsdom，47 项） | 改同步逻辑后跑 |
+| `diagnose.html` | **同步故障自查页**，单文件零依赖，逐步检查地址 / 可达性 / 实际加载 / 结构，直接给结论 | 同步不上时打开 |
+| `verify_diagnose.js` | 诊断页验证脚本（jsdom，26 项）：7 类故障场景判定 + 旧域名提示 | 改诊断页后跑 |
 | `verify_editable_report.js` | 「可回改」验证脚本（jsdom，74 项）：自动草稿 / 项目文件存取 / 切换模板清空照片 / 批量照片 / 月份下拉 | 改这些功能后跑 |
 | `verify_worker.js` | Worker 路由与鉴权验证（假 bucket，28 项） | 改 Worker 后跑 |
 | `cloudflare-worker/` | `config.js` 的 R2 读写中转 Worker + wrangler 配置 | 要用 R2 存储时部署 |
@@ -280,9 +282,28 @@ PDF 是只读成品，改不了。真正可以反复修改的是这份**填报�
 1. 登录 [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Pages** → **Upload assets**
 2. 只上传以下 **9 个文件**（不要拖文件夹本身，也不要上传 `build_single.py`、`README.md`、单文件版 HTML）：
    `index.html`、`style.css`、`config.js`、`app.js`、`logo.jpg`、`manifest.json`、`sw.js`、`icon-192.png`、`icon-512.png`
+   可选再加 `diagnose.html`（同步故障自查页，独立零依赖，见下）
 3. 部署完成得到 `xxx.pages.dev` 网址。建议再进项目设置 → **Custom domains** 绑定自己的域名，国内访问更稳定
 
 > 更新部署：重新 Upload assets 覆盖即可，Service Worker 会自动拉取新版本。
+
+## 「☁ 同步模板」不生效怎么查
+
+先分清三种失败，对症处理：
+
+| 状态标签 | 含义 | 处理 |
+|---|---|---|
+| `本地模板 · 地址已过期` | 本站 `config.js` 里的地址是已弃用域名 | 重新上传最新 `config.js`（+`app.js`） |
+| `读取超时（8s）` | 请求发出但服务器没响应 | 换网络试，或确认 Worker 是否可达 |
+| `服务器不可达` | 请求直接失败（DNS / 404 / 被拦） | 打开 `diagnose.html` 看具体是哪一步 |
+| `服务器模板结构不完整` | 能读到，但缺 `name` / `tpl` | 用编辑器检查后重新保存到 R2 |
+
+**自助诊断**：把 `diagnose.html` 上传到站点（或本地起服务），访问 `/diagnose.html`，它会依次检查
+「本站 config.js 里的地址 → 直接请求该地址 → 用 `<script>` 实际加载 → 结构校验」，并直接给出结论。
+底部「手动测试其它地址」可以贴任意地址验证，不依赖当前页面的配置。
+
+另外，鼠标悬停状态标签能看到**实际请求的完整 URL**；浏览器控制台也会打印失败原因。
+
 
 ## 本地打开方式
 

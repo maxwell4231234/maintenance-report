@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>远程模板同步诊断 · 维保报告生成器</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:24px 16px 60px;background:#f5f6f8;color:#1f2329;
+  font:14px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:780px;margin:0 auto}
+h1{font-size:19px;margin:0 0 6px}
+.sub{color:#6b7280;font-size:13px;margin:0 0 18px}
+.card{background:#fff;border:1px solid #e3e5e8;border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.card h2{font-size:14px;margin:0 0 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.badge{font-size:12px;padding:1px 9px;border-radius:10px;font-weight:500;white-space:nowrap}
+.b-ok{background:#e6f4ea;color:#1e8e3e}
+.b-bad{background:#fce8e6;color:#d93025}
+.b-warn{background:#fef7e0;color:#b06000}
+.b-idle{background:#eef0f3;color:#5f6368}
+code{font-family:ui-monospace,Consolas,monospace;background:#f1f3f5;padding:1px 5px;border-radius:4px;word-break:break-all;font-size:.94em}
+.row{display:flex;gap:10px;font-size:13px;padding:5px 0;border-bottom:1px dashed #eeeeee}
+.row:last-child{border-bottom:0}
+.row b{flex:0 0 118px;color:#6b7280;font-weight:400;word-break:break-all}
+.row span{flex:1;word-break:break-all}
+input[type=text]{width:100%;padding:8px 10px;border:1px solid #d5d8dd;border-radius:8px;font:inherit}
+button{padding:8px 16px;border:1px solid #d5d8dd;background:#fff;border-radius:8px;font:inherit;cursor:pointer;color:inherit}
+button:hover{background:#f5f6f8}
+button.primary{background:#1a73e8;border-color:#1a73e8;color:#fff}
+button.primary:hover{background:#1765cc}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.verdict{background:#f7f9fc;border:1px solid #dfe6ef;border-radius:10px;padding:12px 14px;font-size:13.5px;line-height:1.8}
+.verdict b{color:#1a73e8}
+.muted{color:#9aa0a6;font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>远程模板同步诊断</h1>
+  <p class="sub">排查「☁ 同步模板」为什么不生效。本页独立运行，不依赖 app.js，可安全删除。</p>
+
+  <div class="card">
+    <h2>1. 本站 <code>config.js</code> 里写的服务器地址 <span id="bAddr" class="badge b-idle">检测中</span></h2>
+    <div id="sAddr"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. 直接请求该地址 <span id="bFetch" class="badge b-idle">检测中</span></h2>
+    <div id="sFetch"></div>
+  </div>
+
+  <div class="card">
+    <h2>3. 用 &lt;script&gt; 实际加载（与 App 内行为一致） <span id="bScript" class="badge b-idle">检测中</span></h2>
+    <div id="sScript"></div>
+  </div>
+
+  <div class="card">
+    <h2>4. 结论 <span id="bVerdict" class="badge b-idle">待定</span></h2>
+    <div id="sVerdict" class="verdict">正在诊断…</div>
+  </div>
+
+  <div class="card">
+    <h2>手动测试其它地址</h2>
+    <input type="text" id="manualUrl" placeholder="https://config-manager.erliujian.workers.dev/maintenance-report/config.js">
+    <div class="btns">
+      <button class="primary" id="btnTest">测试这个地址</button>
+      <button id="btnRerun">重新诊断本站</button>
+      <button id="btnCopy">复制诊断结果</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var $ = function(s){ return document.querySelector(s); };
+  var logLines = [];
+
+  function setBadge(id, kind, text){
+    var el = $(id);
+    if(!el) return;
+    el.className = "badge b-" + kind;
+    el.textContent = text;
+  }
+  function row(k, v){
+    return '<div class="row"><b>' + k + '</b><span>' + v + '</span></div>';
+  }
+  function esc(s){
+    return String(s === undefined || s === null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function stamp(){
+    var d = new Date();
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2)
+      + " " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2);
+  }
+
+  /* ---------- 1. 从本站 config.js 解析地址 ---------- */
+  function parseUrl(text){
+    var m = text.match(/remoteConfig\s*:\s*\{[\s\S]*?url\s*:\s*["']([^"']+)["']/);
+    return m ? m[1] : "";
+  }
+  function parseEnabled(text){
+    var m = text.match(/remoteConfig\s*:\s*\{[\s\S]*?enabled\s*:\s*(true|false)/);
+    return m ? m[1] === "true" : null;
+  }
+  function parseTimeout(text){
+    var m = text.match(/remoteConfig\s*:\s*\{[\s\S]*?timeoutMs\s*:\s*(\d+)/);
+    return m ? Number(m[1]) : null;
+  }
+
+  function detectLocal(){
+    return fetch("config.js?_t=" + Date.now(), { cache: "no-store" })
+      .then(function(r){
+        if(!r.ok) throw new Error("HTTP " + r.status);
+        return r.text();
+      })
+      .then(function(text){
+        return { text: text, source: "站内文件 config.js" };
+      })
+      .catch(function(err){
+        /* 单文件版部署时没有独立 config.js，回退到内联的 window.APP_CONFIG */
+        if(window.APP_CONFIG && window.APP_CONFIG.remoteConfig){
+          var rc = window.APP_CONFIG.remoteConfig;
+          return {
+            text: "",
+            source: "window.APP_CONFIG（单文件版内联，" + err.message + "）",
+            inline: rc
+          };
+        }
+        throw err;
+      });
+  }
+
+  /* ---------- 2. fetch 目标地址 ---------- */
+  function probeFetch(url, timeoutMs){
+    var t0 = Date.now();
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = setTimeout(function(){ if(ctrl) ctrl.abort(); }, timeoutMs || 12000);
+    var target = url + (url.indexOf("?") === -1 ? "?" : "&") + "_t=" + Date.now();
+    return fetch(target, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined })
+      .then(function(r){
+        return r.text().then(function(text){
+          clearTimeout(timer);
+          return {
+            ok: r.ok,
+            status: r.status,
+            type: r.type,
+            ct: r.headers.get("content-type") || "",
+            acao: r.headers.get("Access-Control-Allow-Origin") || "",
+            nosniff: r.headers.get("X-Content-Type-Options") || "",
+            key: r.headers.get("X-Config-Key") || "",
+            ms: Date.now() - t0,
+            text: text,
+            size: text.length
+          };
+        });
+      })
+      .catch(function(err){
+        clearTimeout(timer);
+        return { ok: false, error: err.name + ": " + err.message, ms: Date.now() - t0 };
+      });
+  }
+
+  /* ---------- 3. script 注入加载 ---------- */
+  function probeScript(url, timeoutMs){
+    return new Promise(function(resolve){
+      var s = document.createElement("script");
+      var done = false;
+      var timer = setTimeout(function(){
+        if(done) return; done = true;
+        if(s.parentNode) s.parentNode.removeChild(s);
+        resolve({ ok: false, reason: "超时（" + Math.round((timeoutMs || 8000) / 1000) + "s 内没有响应）" });
+      }, timeoutMs || 8000);
+
+      s.onload = function(){
+        if(done) return; done = true;
+        clearTimeout(timer);
+        var sys = window.SYSTEMS;
+        var n = 0, problems = [];
+        if(sys && typeof sys === "object"){
+          for(var k in sys){
+            if(!Object.prototype.hasOwnProperty.call(sys, k)) continue;
+            n++;
+            var item = sys[k];
+            if(!item || typeof item !== "object") { problems.push(k + " 不是对象"); continue; }
+            if(!item.name) problems.push(k + " 缺 name");
+            if(!item.tpl || typeof item.tpl !== "object" || !Object.keys(item.tpl).length){
+              problems.push(k + " 缺 tpl");
+            }
+          }
+        }
+        if(s.parentNode) s.parentNode.removeChild(s);
+        resolve({ ok: true, systems: n, problems: problems, hasAppConfig: !!window.APP_CONFIG });
+      };
+      s.onerror = function(){
+        if(done) return; done = true;
+        clearTimeout(timer);
+        if(s.parentNode) s.parentNode.removeChild(s);
+        resolve({ ok: false, reason: "onerror（网络不可达 / 404 / MIME 被 nosniff 拒绝 / CSP 拦截）" });
+      };
+      s.src = url + (url.indexOf("?") === -1 ? "?" : "&") + "_t=" + Date.now();
+      document.head.appendChild(s);
+    });
+  }
+
+  /* ---------- 主流程 ---------- */
+  var state = { url: "", enabled: true, timeoutMs: 8000, local: null, fetch: null, script: null };
+
+  function renderAddr(info){
+    var html = row("解析来源", esc(info.source));
+    html += row("remoteConfig.enabled", state.enabled === null ? "未读到" : String(state.enabled));
+    html += row("远端地址", state.url ? "<code>" + esc(state.url) + "</code>" : "<em>未找到 remoteConfig.url</em>");
+    html += row("读取方式", "普通 script 标签注入（不受 CORS 限制）");
+    $("#sAddr").innerHTML = html;
+
+    if(!state.url){
+      setBadge("#bAddr", "bad", "没读到地址");
+    }else if(state.enabled === false){
+      setBadge("#bAddr", "warn", "已关闭");
+    }else if(/4231234\.xyz/.test(state.url)){
+      setBadge("#bAddr", "bad", "旧地址");
+    }else{
+      setBadge("#bAddr", "ok", "已配置");
+    }
+  }
+
+  function renderFetch(f){
+    var html = "";
+    if(f.error){
+      html += row("结果", '<span style="color:#d93025">请求失败：' + esc(f.error) + "</span>");
+      html += row("耗时", f.ms + " ms");
+      html += row("说明", "若 script 注入能成功而这里失败，说明是 CORS 限制（页面本身仍可读，不影响 App 同步）。");
+    }else{
+      var kind = f.ok ? "#1e8e3e" : "#d93025";
+      html += row("HTTP", '<span style="color:' + kind + '">' + f.status + " " + (f.ok ? "OK" : "失败") + "</span>");
+      html += row("Content-Type", esc(f.ct || "（未返回）"));
+      html += row("大小", f.size + " 字节");
+      html += row("耗时", f.ms + " ms");
+      html += row("CORS", esc(f.acao || "（无 Access-Control-Allow-Origin）"));
+      html += row("X-Config-Key", esc(f.key || "（无）"));
+      html += row("nosniff", esc(f.nosniff || "（无）"));
+      var looksJs = /^\s*(?:\/\*|window\.|var\s|const\s)/.test(f.text || "");
+      html += row("内容开头", "<code>" + esc((f.text || "").slice(0, 90)) + "…</code>");
+      if(!f.ok){
+        setBadge("#bFetch", "bad", "HTTP " + f.status);
+      }else if(!looksJs){
+        setBadge("#bFetch", "bad", "不是 JS");
+      }else if(!/text\/javascript|application\/javascript/i.test(f.ct)){
+        setBadge("#bFetch", "warn", "MIME 可疑");
+      }else{
+        setBadge("#bFetch", "ok", "可读");
+      }
+    }
+    $("#sFetch").innerHTML = html;
+  }
+
+  function renderScript(r){
+    var html = "";
+    if(r.ok){
+      html += row("加载结果", '<span style="color:#1e8e3e">成功</span>');
+      html += row("系统数量", r.systems + " 个");
+      html += row("结构问题", r.problems.length ? '<span style="color:#b06000">' + esc(r.problems.slice(0, 6).join("；")) + "</span>" : "无");
+      setBadge("#bScript", r.problems.length ? "warn" : "ok", r.problems.length ? "加载成功但有结构问题" : "正常");
+    }else{
+      html += row("加载结果", '<span style="color:#d93025">失败</span>');
+      html += row("原因", esc(r.reason));
+      setBadge("#bScript", "bad", "失败");
+    }
+    $("#sScript").innerHTML = html;
+  }
+
+  function verdict(){
+    var f = state.fetch || {};
+    var s = state.script || {};
+    var html = "", kind = "idle", badge = "待定";
+
+    if(!state.url){
+      kind = "bad"; badge = "缺地址";
+      html = "本站的 <code>config.js</code> 里找不到 <code>remoteConfig.url</code>。"
+        + "<br>可能是部署的是很旧的版本，或者 <code>config.js</code> 没上传成功。";
+    }else if(state.enabled === false){
+      kind = "warn"; badge = "已关闭";
+      html = "<code>remoteConfig.enabled = false</code>，同步按钮只会提示不会发请求。改成 <code>true</code> 即可。";
+    }else if(/4231234\.xyz/.test(state.url)){
+      kind = "bad"; badge = "旧地址";
+      html = "<b>根因找到了：本站用的还是旧地址。</b><br>"
+        + "域名 <code>4231234.xyz</code> 已弃用，请求必然失败，所以「☁ 同步模板」一直回落本地模板。<br>"
+        + "解决：把最新版 <code>config.js</code>（以及 <code>app.js</code>）重新上传到本站，覆盖旧的。";
+    }else if(s.ok && !s.problems.length){
+      kind = "ok"; badge = "正常";
+      html = "一切正常：地址对、服务器可达、模板结构完整。点「☁ 同步模板」应当能拿到 "
+        + s.systems + " 个系统。<br>如果 App 里仍失败，检查手机网络或 App 内「服务器地址」是否被改过。";
+    }else if(s.ok && s.problems.length){
+      kind = "warn"; badge = "结构问题";
+      html = "服务器能连上，但模板结构不完整：<br><code>" + esc(s.problems.join("；"))
+        + "</code><br>请用编辑器检查后重新保存到 R2。";
+    }else if(f.status === 404){
+      kind = "bad"; badge = "404";
+      html = "服务器返回 404：Worker 正常，但 R2 桶里没有这个对象。<br>"
+        + "用编辑器「存储 → R2」保存一次，或确认对象键是 <code>maintenance-report/config.js</code>。";
+    }else if(f.ok === false && f.error){
+      kind = "warn"; badge = "可能被 CORS 挡";
+      html = "页面里 <code>fetch()</code> 被挡（" + esc(f.error) + "）。"
+        + "<br>如果下面的「script 加载」是成功的，说明只是 CORS 限制，<b>不影响同步</b>；"
+        + "两边都失败才是真连不上。";
+    }else{
+      kind = "bad"; badge = "连不上";
+      html = "服务器不可达：" + esc(s.reason || f.error || "未知原因")
+        + "<br>确认 Worker 已部署、域名可访问、手机/电脑能打开健康检查地址。";
+    }
+
+    $("#sVerdict").innerHTML = html;
+    setBadge("#bVerdict", kind, badge);
+
+    logLines.push("诊断时间：" + stamp());
+    logLines.push("页面地址：" + location.href);
+    logLines.push("解析来源：" + ((state.local && state.local.source) || ""));
+    logLines.push("远端地址：" + (state.url || "（无）"));
+    logLines.push("enabled：" + String(state.enabled));
+    logLines.push("fetch：" + JSON.stringify({ ok: f.ok, status: f.status, ct: f.ct, ms: f.ms, error: f.error }));
+    logLines.push("script：" + JSON.stringify(s));
+    logLines.push("结论：" + badge);
+  }
+
+  function run(){
+    $("#sAddr").innerHTML = '<span class="muted">读取中…</span>';
+    $("#sFetch").innerHTML = '<span class="muted">等待地址…</span>';
+    $("#sScript").innerHTML = '<span class="muted">等待地址…</span>';
+    $("#sVerdict").textContent = "正在诊断…";
+    setBadge("#bAddr", "idle", "检测中");
+    setBadge("#bFetch", "idle", "检测中");
+    setBadge("#bScript", "idle", "检测中");
+    setBadge("#bVerdict", "idle", "待定");
+    logLines = [];
+
+    detectLocal().then(function(info){
+      state.local = info;
+      var text = info.text || "";
+      state.url = info.inline ? (info.inline.url || "") : parseUrl(text);
+      var en = info.inline ? info.inline.enabled : parseEnabled(text);
+      state.enabled = (en === undefined || en === null) ? null : en;
+      var tmo = info.inline ? info.inline.timeoutMs : parseTimeout(text);
+      state.timeoutMs = tmo || 8000;
+      renderAddr(info);
+
+      if(!state.url) return null;
+      return probeFetch(state.url, 12000);
+    }).then(function(f){
+      if(!f){ $("#sFetch").innerHTML = row("结果", "没有地址，跳过"); $("#sScript").innerHTML = row("结果", "没有地址，跳过"); return; }
+      state.fetch = f;
+      renderFetch(f);
+      return probeScript(state.url, state.timeoutMs);
+    }).then(function(s){
+      if(!s) return;
+      state.script = s;
+      renderScript(s);
+    }).catch(function(err){
+      $("#sVerdict").innerHTML = "诊断出错：" + esc(err && err.message ? err.message : err);
+      setBadge("#bVerdict", "bad", "出错");
+    }).then(function(){
+      verdict();
+    });
+  }
+
+  /* 手动测一个地址 */
+  function testManual(){
+    var u = ($("#manualUrl").value || "").trim();
+    if(!u){ alert("先填一个地址"); return; }
+    if(!/^https?:\/\//i.test(u)){ alert("地址要以 http:// 或 https:// 开头"); return; }
+    state.url = u;
+    state.enabled = true;
+    state.local = { source: "手动输入" };
+    renderAddr(state.local);
+    $("#sFetch").innerHTML = '<span class="muted">请求中…</span>';
+    $("#sScript").innerHTML = '<span class="muted">等待…</span>';
+    logLines = [];
+    probeFetch(u, 12000).then(function(f){
+      state.fetch = f; renderFetch(f);
+      return probeScript(u, 8000);
+    }).then(function(s){
+      state.script = s; renderScript(s); verdict();
+    });
+  }
+
+  $("#btnTest").addEventListener("click", testManual);
+  $("#btnRerun").addEventListener("click", run);
+  $("#btnCopy").addEventListener("click", function(){
+    var text = logLines.join("\n");
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ alert("已复制，可直接粘贴给维护者"); },
+        function(){ prompt("复制下面的内容：", text); });
+    }else{
+      prompt("复制下面的内容：", text);
+    }
+  });
+
+  run();
+})();
+</script>
+</body>
+</html>

@@ -166,8 +166,8 @@ function respond(ctx, text) {
     fire(c.w.document.getElementById('btnSyncRemote'), 'click', c.w);
     c.w.eval('window.SYSTEMS = {}; window.APP_CONFIG = { logo: "BAD.jpg" };');
     c.cap.node.onload();
-    check('空 SYSTEMS → 提示「模板格式有误」并回落本地',
-      c.w.document.getElementById('syncStatus').textContent.indexOf('模板格式有误') !== -1);
+    check('空 SYSTEMS → 提示「结构不完整」并回落本地',
+      c.w.document.getElementById('syncStatus').textContent.indexOf('结构不完整') !== -1);
     check('结构非法时本地 10 个系统未被破坏',
       c.w.document.getElementById('sysSelect').options.length === 11);
     check('结构非法时 APP_CONFIG 仍被恢复', c.w.eval('CFG === window.APP_CONFIG'));
@@ -177,8 +177,8 @@ function respond(ctx, text) {
     const c = mkPage();
     fire(c.w.document.getElementById('btnSyncRemote'), 'click', c.w);
     c.cap.node.onerror();
-    check('script.onerror → 提示「读取失败，仍用本地模板」',
-      c.w.document.getElementById('syncStatus').textContent.indexOf('读取失败') !== -1);
+    check('script.onerror → 提示「服务器不可达，仍用本地模板」',
+      c.w.document.getElementById('syncStatus').textContent.indexOf('服务器不可达') !== -1);
     check('失败后按钮恢复可用', c.w.document.getElementById('btnSyncRemote').disabled === false);
   }
   // 4.3 超时
@@ -189,6 +189,12 @@ function respond(ctx, text) {
     await sleep(140);
     check('超时 → 提示「读取超时，仍用本地模板」',
       c.w.document.getElementById('syncStatus').textContent.indexOf('读取超时') !== -1);
+    check('超时提示带具体秒数',
+      /读取超时（\d+s）/.test(c.w.document.getElementById('syncStatus').textContent),
+      c.w.document.getElementById('syncStatus').textContent);
+    check('状态 title 带实际请求地址（悬停可见）',
+      (c.w.document.getElementById('syncStatus').title || '').indexOf(SERVER_HOST) !== -1,
+      c.w.document.getElementById('syncStatus').title);
     check('超时后按钮恢复可用', c.w.document.getElementById('btnSyncRemote').disabled === false);
     check('超时后临时 script 已清理', !c.cap.node.parentNode);
   }

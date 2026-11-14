@@ -66,7 +66,7 @@ button.primary:hover{background:#1765cc}
 
   <div class="card">
     <h2>手动测试其它地址</h2>
-    <input type="text" id="manualUrl" placeholder="https://config-manager.erliujian.workers.dev/maintenance-report/config.js">
+    <input type="text" id="manualUrl" placeholder="https://maintenance-report.erliujian.workers.dev/config.remote.js">
     <div class="btns">
       <button class="primary" id="btnTest">测试这个地址</button>
       <button id="btnRerun">重新诊断本站</button>
@@ -193,22 +193,26 @@ button.primary:hover{background:#1765cc}
       .catch(function(err){ clearTimeout(timer); return { error: err.name + ": " + err.message }; });
   }
 
+  /* 固定别名路径：Worker 内部映射到 CONFIG_KEY，path 与 key 不同属正常，不能判为错 */
+  var ALIAS_PATHS = { "config.js": 1, "config.remote.js": 1 };
+
   /* 从 URL 反推请求的对象键，用于和 health 里的 CONFIG_KEY 比对 */
   function expectKey(url){
     try {
       var p = new URL(url).pathname.replace(/^\/+/, "");
-      return p || "config.js";
+      return p || "config.remote.js";
     } catch(e){ return ""; }
   }
 
   /* 是否是「键不匹配」的真问题：
-   * - /config.js 是固定别名路径，Worker 内部会映射到 CONFIG_KEY，path 与 key 不同属正常
+   * - /config.remote.js（读取端固定入口）与 /config.js（编辑端固定入口）都是别名，
+   *   路径与对象键不同属正常
    * - 但如果请求的是带前缀的路径（如 /maintenance-report/config.js），key 却是别的，
    *   说明「存到一个键、读另一个键」——表现就是能保存、读不到 */
   function keyMismatch(want, got){
     if(!got || !want) return false;
     if(want === got) return false;
-    if(want === "config.js") return false;   /* 固定别名，正常 */
+    if(ALIAS_PATHS[want]) return false;      /* 固定别名，正常 */
     return true;
   }
 

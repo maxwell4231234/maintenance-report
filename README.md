@@ -14,8 +14,10 @@
 > 该包用 debug 密钥签名，仅供内部安装测试，正式发布需替换正式签名。详见 [`android/README.md`](android/README.md)。
 
 > **配置读、写分两个 Worker**（2026-11-14 起）：
-> 读 → `https://maintenance-report.erliujian.workers.dev/config.js`（站点 Worker，从 R2 直出，与页面同源）；
+> 读 → `https://maintenance-report.erliujian.workers.dev/config.remote.js`（站点 Worker，从 R2 直出，与页面同源）；
 > 写 → `https://config-manager.erliujian.workers.dev`（编辑器带令牌写入）。
+> 注意读的是 `/config.remote.js` 而不是 `/config.js`：后者是页面启动用的本体，
+> 若也由 R2 覆盖会形成「定义同步地址的文件被自己覆盖」的死循环。
 > 详见 [`cloudflare-worker/README.md`](cloudflare-worker/README.md)。
 
 ## 三层结构（改模板只动配置文件）
@@ -58,12 +60,12 @@
 | `config-editor.html` | **可视化编辑 `config.js`** 的单文件工具页，双击即用；支持导入 / 保存到本地或 Cloudflare R2 | 不想手写 JS 时用 |
 | `verify_config_editor.js` | 编辑器验证脚本（jsdom，44 项） | 改编辑器后跑 |
 | `verify_r2_storage.js` | 编辑器「本地 / R2 双存储」验证脚本（jsdom + mock fetch，62 项） | 改存储逻辑后跑 |
-| `verify_remote_sync.js` | 网页版「☁ 同步模板」验证脚本（jsdom，50 项） | 改同步逻辑后跑 |
+| `verify_remote_sync.js` | 网页版「☁ 同步模板」验证脚本（jsdom，55 项） | 改同步逻辑后跑 |
 | `diagnose.html` | **同步故障自查页**，单文件零依赖，逐步检查地址 / 可达性 / 实际加载 / 结构，直接给结论 | 同步不上时打开 |
 | `verify_diagnose.js` | 诊断页验证脚本（jsdom，35 项）：9 类故障场景判定 + 健康检查 + 旧域名提示 | 改诊断页后跑 |
 | `verify_editable_report.js` | 「可回改」验证脚本（jsdom，74 项）：自动草稿 / 项目文件存取 / 切换模板清空照片 / 批量照片 / 月份下拉 | 改这些功能后跑 |
 | `verify_worker.js` | 编辑端 Worker 路由与鉴权验证（假 bucket，28 项） | 改编辑端后跑 |
-| `verify_site_worker.js` | 读取端 Worker 验证（假 bucket，30 项）：R2 直出 / 回落 / 来源标记 / 部署配置 | 改读取端后跑 |
+| `verify_site_worker.js` | 读取端 Worker 验证（假 bucket，47 项）：R2 直出 / 回落 / 来源标记 / 部署配置 | 改读取端后跑 |
 | `cloudflare-worker/` | 两个 Worker：`site-worker.js`（读取端，站点 + `/config.js` 直出 R2）、`r2-config-worker.js`（编辑端，带令牌写入）+ 两份 wrangler 配置 | 要用 R2 存储时部署 |
 | `android/` | Android App 源码（WebView 壳 + 服务器配置热更新） | 见 `android/README.md`；APK 作为构建产物不进仓库，发到 Releases |
 
@@ -184,15 +186,29 @@ R2 配置项（存在浏览器 localStorage）：
 
 URL 带 `_t=时间戳` 避免命中旧缓存，Service Worker 也会跳过跨域请求，不缓存它。
 
-> 2026-11-14：`4231234.xyz` 整个域名弃用后，页面改为向**站点自己的 Worker** 要配置：
-> `https://maintenance-report.erliujian.workers.dev/config.js`。该 Worker 通过 `run_worker_first`
-> 拦截这个路径，从 R2 直出对象，所以页面拿到的是同源资源——没有跨域、也不会出现
-> 「站点里那份 `config.js` 过期」的问题。编辑仍走 `config-manager`。
+> 2026-11-14：`4231234.xyz` 整个域名弃用后，模板改为向**站点自己的 Worker** 要：
+> `https://maintenance-report.erliujian.workers.dev/config.remote.js`。该 Worker 通过
+> `run_worker_first` 拦截这个路径，从 R2 直出对象，所以拿到的是同源资源——没有跨域。
+> 编辑仍走 `config-manager`。
+>
+> **为什么不是 `/config.js`**：`/config.js` 是页面启动加载的本体（外观 + 默认值 + 本段
+> `remoteConfig`）。若它也由 R2 直出，而 R2 里那份缺 `remoteConfig`，页面就会报
+> 「远程同步已在 config.js 中关闭」——定义地址的文件被同步内容覆盖，形成死循环。
+> 现在 `/config.js` 永远来自站点资产，只有 `/config.remote.js` 来自 R2。
 > 细节见 [`cloudflare-worker/README.md`](cloudflare-worker/README.md)。
 
-**怎么区分「真的读到了服务器」和「读到的是站点里的副本」**
-读取端在响应末尾追加 `window.__CONFIG_SOURCE__="r2"`。前端读不到这个标记时会显示
-「站点本地副本 · R2 未接通」而不是假装成功——R2 没绑好、对象不存在时都能一眼看出。
+**失败时状态标签会直接说原因**（鼠标悬停可看实际请求 URL）
+
+| 提示 | 含义 | 处理 |
+|---|---|---|
+| `☁ 服务器模板（N 个系统）` | 成功，读的是 R2 | — |
+| `R2 里还没有 config.js…` | 对象不存在（404） | 编辑器「存储 → R2」保存一次 |
+| `站点 Worker 未绑定 R2（CONFIG_BUCKET）` | 绑定缺失（503） | 补 `[[r2_buckets]]` 后重新部署 |
+| `站点 Worker 读取 R2 出错` | 读取异常（502） | `wrangler tail` 看日志 |
+| `服务器上没有 config.remote.js（站点 Worker 未部署）` | 还是 1.7 的旧部署 | 用 `wrangler.site.toml` 重新部署 |
+| `config.js 缺少 remoteConfig 配置段` | 页面加载的配置是旧版 | 重新上传 `config.js` |
+
+成功响应末尾会追加 `window.__CONFIG_SOURCE__="r2"`，前端读不到该标记时**不会**谎报成功。
 
 ### 同步了什么、保护了什么
 
@@ -208,7 +224,7 @@ URL 带 `_t=时间戳` 避免命中旧缓存，Service Worker 也会跳过跨域
 ```js
 remoteConfig: {
   enabled: true,                 // false = 关闭按钮，不发请求
-  url: "https://maintenance-report.erliujian.workers.dev/config.js",
+  url: "https://maintenance-report.erliujian.workers.dev/config.remote.js",
   timeoutMs: 8000                // 超时后自动回落本地模板
 }
 ```

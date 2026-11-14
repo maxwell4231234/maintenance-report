@@ -8,6 +8,11 @@ plugins {
  * 构建期在这里解析它，注入 BuildConfig.CONFIG_URL，Java 侧不再手写地址。
  * 换服务器 = 只改 config.js 一处（网页版、单文件版、App 全部跟随），
  * 重新打包即可；已装机的 App 还能在菜单中选择「服务器地址」直接改，不用重装。
+ *
+ * ⚠️ 2026-11-14 起 remoteConfig.url 指向**远程模板**路径 /config.remote.js
+ *   （R2 直出，只含 设备模板 + 该文件自带的 APP_CONFIG）。
+ *   App 需要的是站点的完整配置文件 /config.js（页面启动用的那份），
+ *   所以这里只取真源的 origin，再固定拼 /config.js —— 仍然只有一处真源。
  * ------------------------------------------------------------------------- */
 def remoteConfigUrl = null
 def rootConfigJs = file('../../config.js')
@@ -19,7 +24,10 @@ if (!remoteConfigUrl) {
     throw new GradleException("无法从 ${rootConfigJs} 解析 remoteConfig.url；" +
             '请确认 config.js 里有 remoteConfig: { url: "https://..." }')
 }
-logger.lifecycle("配置服务器地址（解析自 config.js）：${remoteConfigUrl}")
+/* 取 https://主机[:端口] 部分，拼成站点完整配置文件地址 */
+def siteOrigin = (remoteConfigUrl =~ /^(https?:\/\/[^\/]+)/)[0][1]
+def configUrl = siteOrigin + '/config.js'
+logger.lifecycle("配置服务器地址（由 config.js 真源推导）：${configUrl}  [真源 ${remoteConfigUrl}]")
 
 android {
     namespace 'com.crmixc.maintenance'
@@ -30,12 +38,12 @@ android {
         minSdk 26
         targetSdk 36
         // 版本规则：每次修改 versionName +0.1、versionCode +1（用户约定，见项目 MEMORY.md）
-        // 历史：1.0 首版 → 1.1 固化手机版 + 去掉电脑版入口 → 1.2 新增 config.js 可视化编辑器 → 1.3 界面调整（状态栏不重叠 / 去存草稿 / 同步按钮在预览前 / 模板状态在导出下 / 同步网页版资产）→ 1.4 可回改（自动草稿 + 项目文件存/开）、批量加照片、仿宋字体、封面月份下拉 → 1.5 配置服务器地址更换（config.4231234.xyz → config-manager.erliujian.workers.dev）→ 1.6 服务器地址改为编译期从 config.js 注入 + App 内可改地址 → 1.7 读取端换成站点 Worker（config.js 由 R2 直出、与页面同源），同步失败提示可区分原因
-        versionCode 8
-        versionName "1.7"
+        // 历史：1.0 首版 → 1.1 固化手机版 + 去掉电脑版入口 → 1.2 新增 config.js 可视化编辑器 → 1.3 界面调整（状态栏不重叠 / 去存草稿 / 同步按钮在预览前 / 模板状态在导出下 / 同步网页版资产）→ 1.4 可回改（自动草稿 + 项目文件存/开）、批量加照片、仿宋字体、封面月份下拉 → 1.5 配置服务器地址更换（config.4231234.xyz → config-manager.erliujian.workers.dev）→ 1.6 服务器地址改为编译期从 config.js 注入 + App 内可改地址 → 1.7 读取端换成站点 Worker，同步失败提示可区分原因 → 1.8 远程模板改走独立路径 /config.remote.js（修复「远程同步已关闭」自举死循环），App 读站点 /config.js
+        versionCode 9
+        versionName "1.8"
 
         // 服务器地址由上面的脚本从 config.js 解析，Java 里用 BuildConfig.CONFIG_URL
-        buildConfigField "String", "CONFIG_URL", "\"${remoteConfigUrl}\""
+        buildConfigField "String", "CONFIG_URL", "\"${configUrl}\""
     }
 
     buildFeatures {

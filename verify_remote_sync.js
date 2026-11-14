@@ -43,10 +43,10 @@ function mkDom(html) {
 }
 
 /* 组装「在线版」页面，并劫持动态 <script> 注入，避免 jsdom 真的去联网 */
-function mkPage() {
+function mkPage(cfgText) {
   const page = INDEX
     .replace('<link rel="stylesheet" href="style.css">', '<style>' + CSS + '</style>')
-    .replace('<script src="config.js"></script>', '<script>' + CFG + '</script>')
+    .replace('<script src="config.js"></script>', '<script>' + (cfgText || CFG) + '</script>')
     .replace('<script src="app.js"></script>', '<script>' + APP + '</script>');
   const ctx = mkDom(page);
   const w = ctx.w;
@@ -224,6 +224,28 @@ function respond(ctx, text) {
       c.cap.count === 0 && c.w.document.getElementById('syncStatus').textContent.indexOf('关闭') !== -1,
       '请求数=' + c.cap.count + ' 文案=' + c.w.document.getElementById('syncStatus').textContent);
   }
+  // 4.4b config.js 缺 remoteConfig（典型：线上站点还是旧版）→ 明确说「缺少配置段」
+  {
+    const noRc = CFG.replace(/remoteConfig\s*:\s*\{[\s\S]*?\}/, '');
+    const c = mkPage(noRc);
+    check('缺 remoteConfig 时页面仍能正常渲染（不崩）', c.errors.length === 0, c.errors.join(' | '));
+    fire(c.w.document.getElementById('btnSyncRemote'), 'click', c.w);
+    const txt = c.w.document.getElementById('syncStatus').textContent;
+    check('缺 remoteConfig → 提示「缺少 remoteConfig」而不是笼统「已关闭」',
+      txt.indexOf('缺少 remoteConfig') !== -1, txt);
+    check('缺 remoteConfig → 不发请求', c.cap.count === 0, '请求数=' + c.cap.count);
+  }
+  // 4.4c enabled 被写成字符串 "true"（编辑器手改常见）→ 仍应可用
+  {
+    const strTrue = CFG.replace(/(remoteConfig\s*:\s*\{[\s\S]*?enabled\s*:\s*)true/, '$1"true"');
+    const c = mkPage(strTrue);
+    fire(c.w.document.getElementById('btnSyncRemote'), 'click', c.w);
+    check('enabled 是字符串 "true" 时照常发起请求', c.cap.count === 1, '请求数=' + c.cap.count);
+    if (c.cap.node) respond(c, serverConfigText(successSystems()));
+    check('字符串 "true" 也能同步成功', c.w.document.getElementById('syncStatus').className.indexOf('sync-ok') !== -1,
+      c.w.document.getElementById('syncStatus').textContent);
+  }
+
   // 4.5 服务器删掉了当前所选系统
   {
     const c = mkPage();

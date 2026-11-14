@@ -46,12 +46,17 @@ window.APP_CONFIG = {
    * 只同步 window.SYSTEMS（设备模板），本地外观 / 默认值不会被服务器覆盖。
    *
    * 读、写分成两个 Worker（2026-11-14 起）：
-   *   读 → maintenance-report（站点 Worker，/config.js 由 R2 直出，与页面同源）
-   *   写 → config-manager（取 R2 写入，需 X-Editor-Token，编辑器用）
-   * 两者操作同一个 R2 对象：maintenance-report/config.js */
+   *   读 → maintenance-report（站点 Worker，/config.remote.js 由 R2 直出，与页面同源）
+   *   写 → config-manager（写 R2，需 X-Editor-Token，编辑器用）
+   * 两者操作同一个 R2 对象：maintenance-report/config.js
+   *
+   * ⚠️ 读取地址用 /config.remote.js 而不是 /config.js：
+   *   /config.js 是页面启动加载的本文件，若也让 R2 直出，就会出现
+   *   「定义同步地址的文件被 R2 内容覆盖」——R2 里那份缺 remoteConfig 时，
+   *   页面会直接报「远程同步已关闭」。所以远程模板必须走独立路径。 */
   remoteConfig: {
     enabled: true,                 // 设为 false 后按钮只提示，不发请求
-    url: "https://maintenance-report.erliujian.workers.dev/config.js",
+    url: "https://maintenance-report.erliujian.workers.dev/config.remote.js",
     timeoutMs: 8000                // 超时后自动回落本地模板
   }
 };

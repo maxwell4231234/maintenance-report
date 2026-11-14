@@ -28,6 +28,9 @@ LICENSE
 # 注意：config-editor.html 是放行的（可在线上直接打开编辑器），不要加到这里
 维保报告生成器-单文件版.html
 
+# 远程模板是 Worker 从 R2 现取的虚拟路径，不能有同名静态文件把它顶掉
+config.remote.js
+
 # --- 杂项 ---
 .gitignore
 .gitattributes

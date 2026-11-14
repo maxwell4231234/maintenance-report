@@ -20,3 +20,6 @@ android/.build-helper/*.so
 android/.build-helper/*.o
 *.iml
 .idea/
+
+# wrangler 本地缓存（含账号 id，别提交）
+.wrangler/

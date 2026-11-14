@@ -7,8 +7,10 @@
 3. 补上 Android WebView 缺失的两个能力：导出 PDF、拍照/选照片
 
 配置服务器：`https://maintenance-report.erliujian.workers.dev/`
-**当前版本：1.7（versionCode 8）**
+**当前版本：1.8（versionCode 9）**
 
+> 1.8 修复「远程同步已关闭」（2026-11-14）：远程模板改走独立路径 `/config.remote.js`。1.7 让站点 Worker 拦截 `/config.js`（页面启动本体）从 R2 直出，结果 R2 里那份若缺 `remoteConfig`，页面就直接报「远程同步已在 config.js 中关闭」——定义同步地址的文件被自己覆盖的自举死循环。现在 `/config.js` 恢复为随包发布的站点资产，只有 `/config.remote.js` 走 R2；**App 读的仍是站点 `/config.js`**（Gradle 从真源取 origin 再拼 `/config.js`）。同步失败提示进一步细分（404/503/502 会分别给出「R2 里还没有 / 未绑定 / 读取异常」）。
+>
 > 1.7 读取端换成站点 Worker（2026-11-14）：`config.js` 的 `remoteConfig.url` 改为 `https://maintenance-report.erliujian.workers.dev/config.js`——站点 Worker 通过 `run_worker_first` 拦截该路径、从 R2 直出，与页面同源，不再依赖跨域加载。同步失败时状态标签会区分「读取超时（8s）」/「服务器不可达」/「服务器模板结构不完整」/「站点本地副本 · R2 未接通」，鼠标悬停可看实际请求 URL。
 >
 > 1.6 服务器地址成为单一真源（2026-11-14）：地址不再写死在 Java 里，改由 `app/build.gradle` 在构建时从仓库根目录 `config.js` 的 `remoteConfig.url` 解析并注入 `BuildConfig.CONFIG_URL`；同时新增菜单「**服务器地址**」——可在 App 内直接改地址（存 SharedPreferences，优先级高于编译期默认值），**以后换服务器不用重新打包**。`app.js` 也不再自带第二份地址。
@@ -53,6 +55,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 | 1.5 | 6 | 配置服务器地址更换：config.4231234.xyz → config-manager.erliujian.workers.dev（旧域名废弃）；assets 同步 |
 | 1.6 | 7 | 服务器地址单一真源：构建期从 config.js 注入 BuildConfig.CONFIG_URL；菜单「服务器地址」可在 App 内改地址（免重打包） |
 | 1.7 | 8 | 读取端改为站点 Worker（同源直出 R2）；同步失败提示可区分原因；assets 同步 |
+| 1.8 | 9 | 远程模板改走 `/config.remote.js`（修复「远程同步已关闭」死循环）；App 读站点 `/config.js`；失败原因细分为 404/503/502 |
 
 「关于」里的版本号从 `PackageManager` 动态读（`MainActivity.appVersion()`），改 `build.gradle` 后不用再改文案。
 
@@ -276,16 +279,16 @@ NODE_PATH=<node_modules 路径> node android/.build-helper/verify_mobile_only.js
 
 ---
 
-## 已验证（2026-11-14，v1.7）
+## 已验证（2026-11-14，v1.8）
 
 | 验证项 | 结果 |
 |---|---|
-| `aapt2 dump badging` | `com.crmixc.maintenance`，**versionCode 8 / versionName 1.7**，minSdk 26 / targetSdk 36，标签「维保报告生成器」，启动 Activity `MainActivity` |
+| `aapt2 dump badging` | `com.crmixc.maintenance`，**versionCode 9 / versionName 1.8**，minSdk 26 / targetSdk 36，标签「维保报告生成器」，启动 Activity `MainActivity` |
 | `apksigner verify --verbose` | `Verifies`，**v2 签名 true** |
 | `zipalign -c 4` | OK |
 | APK 内 assets | 9 个文件全部打包；`assets/index.html` 为网页版 + 4 段 Android 补丁，`style.css` / `config.js` / `app.js` / `sw.js` 与网页版逐字一致 |
 | **补丁确实进 APK** | `unzip -p APK assets/index.html` 能查到 `wb-android-mobile` / `-pre` / `-post` 三段标记与 `setMode` 劫持代码 |
-| APK 体积 | **794643 B / 776 KB**，零第三方依赖；SHA256 `c72b956260138bf7a7a0435be4b5b0c3c52a7b34767ac25c08396cc164ead8de` |
+| APK 体积 | **795591 B / 777 KB**，零第三方依赖；SHA256 `dcf4b92280ed863850934fb452f7526035e4e5cdae20830e10fba4184506686e` |
 | dex | 含 `MOBILE_MARK`、`injectMobileOnly`、`appVersion` |
 | 远程配置可达性 | `https://maintenance-report.erliujian.workers.dev/config.js` → HTTP 200 / `text/javascript` |
 | 配置热更新 | jsdom 模拟服务器新增 `testDevice` 模板 + 模拟 `shouldInterceptRequest` 注入 → 新增下拉项、检查项、编号、标题前缀、材料全部渲染正确，**13 项检查全过** |

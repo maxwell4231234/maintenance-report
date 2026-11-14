@@ -29,11 +29,20 @@ check('config.js 能解析出 remoteConfig.url', !!m, '正则未命中');
 const URL_FULL = m ? m[1] : '';
 const HOST = URL_FULL.replace(/^https?:\/\//, '').split('/')[0];
 check('真源是 https 地址', /^https:\/\/[^/]+\/.+/.test(URL_FULL), URL_FULL);
+/* 关键回归守卫：远程模板必须走独立路径。
+ * 若真源指回 /config.js，浏览器启动时加载的就是 R2 内容，而 R2 里那份若缺
+ * remoteConfig 就会报「远程同步已关闭」——定义地址的文件被自己覆盖的死循环。 */
+check('真源指向 /config.remote.js（不能是 /config.js）',
+  /\/config\.remote\.js$/.test(URL_FULL), URL_FULL);
 
-/* 2) app.js 不再自带第二份地址 */
-const appRemote = APP.match(/const REMOTE_CFG = CFG\.remoteConfig \|\| \{[^}]*\}/);
+/* 2) app.js 不再自带第二份地址（现在是一段 IIFE：做 enabled 归一化，但不得含地址） */
+const appRemote = APP.match(/const REMOTE_CFG = \(function\(\)\{[\s\S]*?\}\)\(\);/);
 check('app.js 的 REMOTE_CFG 兜底不含地址', !!appRemote && !/https?:/.test(appRemote[0]),
   appRemote ? appRemote[0].slice(0, 90) : '没找到 REMOTE_CFG 定义');
+check('REMOTE_CFG 兼容字符串 "true"/"1"（编辑器手改后也能识别）',
+  !!appRemote && /toLowerCase\(\) === "true"/.test(appRemote[0]));
+check('REMOTE_CFG 缺配置时标记 missing（用于区分「没配」与「关掉」）',
+  !!appRemote && /missing: true/.test(appRemote[0]));
 check('app.js 里没有硬编码的 config.js 地址', APP.indexOf('https://' + HOST) === -1);
 
 /* 3) 单文件版是构建产物，必须与真源一致（app.js 已不自带地址，只剩内联配置 1 处） */
@@ -71,6 +80,14 @@ check('build.gradle 打开了 buildConfig', /buildConfig\s+true/.test(GRADLE));
 const gre = /remoteConfig\s*:\s*\{[\s\S]*?url\s*:\s*"([^"]+)"/;
 const gm = CFG.match(gre);
 check('Gradle 用的同一正则能命中真源', !!gm && gm[1] === URL_FULL);
+
+/* 9) App 要读站点完整配置 /config.js，不是远程模板 /config.remote.js */
+check('build.gradle 只取真源的 origin 再拼 /config.js',
+  /def siteOrigin/.test(GRADLE) && /siteOrigin \+ '\/config\.js'/.test(GRADLE));
+check('buildConfigField 注入的是 configUrl（不是模板地址）',
+  /\$\{configUrl\}/.test(GRADLE));
+check('彻底没有直接用 remoteConfigUrl 注入 BuildConfig',
+  !/buildConfigField[\s\S]{0,80}remoteConfigUrl/.test(GRADLE));
 
 console.log('\n结果：通过 ' + pass + ' 项，失败 ' + fail + ' 项');
 process.exit(fail ? 1 : 0);

@@ -901,7 +901,21 @@ function applyProjectData(d){
 /* 服务器地址的唯一真源是 config.js 的 APP_CONFIG.remoteConfig.url。
  * 这里**不再写第二份地址**：缺配置就禁用同步并提示，避免两处不一致
  * （历史上同一地址散落在 6 个文件里，换域名时漏改一处就会静默失效）。 */
-const REMOTE_CFG = CFG.remoteConfig || { enabled: false, url: "", timeoutMs: 8000 };
+const REMOTE_CFG = (function(){
+  const r = CFG.remoteConfig;
+  if(!r || typeof r !== "object"){
+    return { enabled: false, url: "", timeoutMs: 8000, missing: true };
+  }
+  /* 编辑器/手改可能把它写成字符串 "true"/"false"，一并兼容 */
+  const on = r.enabled === undefined ? true
+    : (r.enabled === true || r.enabled === 1 || String(r.enabled).toLowerCase() === "true" || String(r.enabled) === "1");
+  return {
+    enabled: on,
+    url: String(r.url || "").trim(),
+    timeoutMs: Number(r.timeoutMs) || 8000,
+    missing: false
+  };
+})();
 const syncBtn = document.getElementById("btnSyncRemote");
 const syncStatus = document.getElementById("syncStatus");
 
@@ -923,7 +937,14 @@ function isValidSystems(s){
 
 function syncRemoteConfig(){
   if(syncBtn && syncBtn.disabled) return;                 /* 防止重复点击 */
-  if(!REMOTE_CFG.enabled){ setSyncStatus("远程同步已在 config.js 中关闭", "warn"); return; }
+  if(!REMOTE_CFG.enabled){
+    /* 区分「没配」和「明确关掉」：前者通常是 config.js 版本太旧或被 R2 里那份覆盖了 */
+    setSyncStatus(REMOTE_CFG.missing
+      ? "config.js 缺少 remoteConfig 配置段"
+      : "远程同步已在 config.js 中关闭", "warn");
+    if(REMOTE_CFG.missing) console.warn("[同步模板] CFG.remoteConfig 不存在，当前 config.js 可能不是最新版");
+    return;
+  }
   if(!REMOTE_CFG.url){ setSyncStatus("config.js 未配置 remoteConfig.url", "warn"); return; }
 
   const localApp = window.APP_CONFIG;                     /* 本地外观配置，结束后恢复 */
@@ -991,7 +1012,36 @@ function syncRemoteConfig(){
       finish("服务器模板结构不完整，仍用本地模板", "warn");
     }
   };
-  script.onerror = () => finish("服务器不可达，仍用本地模板", "warn");
+  /* 404 / 503 时 <script> 只给 onerror，拿不到状态码。
+   * 同源下补一次 fetch 读 X-Config-Source，把原因说清楚（跨域/不支持时静默跳过）。 */
+  const refineError = () => {
+    if(typeof fetch !== "function") return;
+    let ctl = null, t = null;
+    try{
+      if(typeof AbortController === "function"){
+        ctl = new AbortController();
+        t = setTimeout(() => ctl.abort(), 3000);
+      }
+    }catch(e){}
+    const clear = () => { if(t) clearTimeout(t); };
+    fetch(REMOTE_CFG.url, { method: "GET", cache: "no-store", signal: ctl ? ctl.signal : undefined })
+      .then(r => {
+        clear();
+        const src = (r.headers && typeof r.headers.get === "function"
+          ? r.headers.get("X-Config-Source") : "") || "";
+        let why = "";
+        if(src === "missing") why = "R2 里还没有 config.js，用编辑端保存一次";
+        else if(src === "no-binding") why = "站点 Worker 未绑定 R2（CONFIG_BUCKET）";
+        else if(src === "error") why = "站点 Worker 读取 R2 出错";
+        else if(r.status === 404) why = "服务器上没有 config.remote.js（站点 Worker 未部署）";
+        else if(r.status >= 500) why = "服务器返回 " + r.status;
+        if(!why) return;
+        setSyncStatus(why + "，仍用本地模板", "warn");
+        if(syncStatus) syncStatus.title = "请求地址：" + REMOTE_CFG.url + "\n" + why;
+      })
+      .catch(clear);
+  };
+  script.onerror = () => { finish("服务器不可达，仍用本地模板", "warn"); refineError(); };
 
   /* 加时间戳避免命中旧缓存；普通 script 标签不受 CORS 限制，因此无需 crossOrigin */
   script.src = REMOTE_CFG.url + (REMOTE_CFG.url.indexOf("?") === -1 ? "?" : "&") + "_t=" + Date.now();

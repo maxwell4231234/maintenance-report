@@ -294,7 +294,7 @@ button.icon{padding:1px 7px;font-size:12px;line-height:20px;}
 
       <div class="f">
         <label>Worker 地址（读写都走它）</label>
-        <input type="text" id="r2Endpoint" placeholder="https://config.4231234.xyz" spellcheck="false">
+        <input type="text" id="r2Endpoint" placeholder="https://config-manager.erliujian.workers.dev" spellcheck="false">
         <div class="hint">填 Worker 根地址或 /config.js 完整地址均可；仓库内附 <code>cloudflare-worker/r2-config-worker.js</code></div>
       </div>
 
@@ -449,7 +449,7 @@ window.APP_CONFIG = {
    * 只同步 window.SYSTEMS（设备模板），本地外观 / 默认值不会被服务器覆盖。 */
   remoteConfig: {
     enabled: true,                 // 设为 false 后按钮只提示，不发请求
-    url: "https://config.4231234.xyz/maintenance-report/config.js",
+    url: "https://config-manager.erliujian.workers.dev/maintenance-report/config.js",
     timeoutMs: 8000                // 超时后自动回落本地模板
   }
 };

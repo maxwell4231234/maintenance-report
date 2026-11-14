@@ -4,12 +4,18 @@
 
 ## Android App 下载
 
-**[下载 v1.3 APK](https://github.com/erliujian/maintenance-report/releases/download/v1.3/app-release.apk)** ·
-[全部版本](https://github.com/erliujian/maintenance-report/releases)
+**最新版 v1.5 用本地构建产物**：`android/app/build/outputs/apk/release/app-release.apk`
+（Windows/Mac 直接拷到手机安装，或 `adb install -r app-release.apk`）。
 
-最低 Android 8.0（API 26）。手机点开下载链接直接安装，或 `adb install -r app-release.apk`。
+历史版本在 [Releases](https://github.com/maxwell4231234/maintenance-report/releases)（仓库已转为**私有**，下载需登录 GitHub）。
+
+最低 Android 8.0（API 26）。
 功能与网页版完全一致，额外支持：设备模板从服务器热更新、固定手机填报界面、系统打印导出 PDF、拍照/相册。
 > 该包用 debug 密钥签名，仅供内部安装测试，正式发布需替换正式签名。详见 [`android/README.md`](android/README.md)。
+
+> **1.5 必装**：配置服务器地址已从 `config.4231234.xyz` 换成
+> `https://config-manager.erliujian.workers.dev`（旧域名废弃）。1.4 及以下版本的
+> 「☁ 同步模板」会一直超时回落本地模板，其余功能不受影响。
 
 ## 三层结构（改模板只动配置文件）
 
@@ -82,7 +88,7 @@ R2 配置项（存在浏览器 localStorage）：
 
 | 字段 | 例子 | 说明 |
 |---|---|---|
-| Worker 地址 | `https://config.4231234.xyz` | **读写都走它**，填根地址或填到 `/config.js` 都行，会自动规范 |
+| Worker 地址 | `https://config-manager.erliujian.workers.dev` | **读写都走它**，填根地址或填到 `/config.js` 都行，会自动规范 |
 | 写入令牌 | `X-Editor-Token` | 与 Worker 的 `EDITOR_TOKEN` 一致；**默认不落盘**，需勾「记住令牌」 |
 | 对象键 | `maintenance-report/config.js` | bucket 内的路径 |
 
@@ -173,9 +179,11 @@ R2 配置项（存在浏览器 localStorage）：
 
 URL 带 `_t=时间戳` 避免命中旧缓存，Service Worker 也会跳过跨域请求，不缓存它。
 
-> 2026-11-14：R2 桶的自定义域被删除后，`config.4231234.xyz` 改由
-> Worker `config-4231234` 持有（见 [`cloudflare-worker/README.md`](cloudflare-worker/README.md)）。
-> 地址、路径、对象键都没变，所以本页和 App 都不用改。
+> 2026-11-14：R2 桶的自定义域被删除，随后 `4231234.xyz` 整个域名被弃用，
+> 配置改由 Worker `config-manager` 提供，地址为
+> `https://config-manager.erliujian.workers.dev/maintenance-report/config.js`
+> （见 [`cloudflare-worker/README.md`](cloudflare-worker/README.md)）。
+> **地址变了，Android 端 `CONFIG_URL` 同步更新，需装 1.5 版 APK。**
 
 ### 同步了什么、保护了什么
 
@@ -191,7 +199,7 @@ URL 带 `_t=时间戳` 避免命中旧缓存，Service Worker 也会跳过跨域
 ```js
 remoteConfig: {
   enabled: true,                 // false = 关闭按钮，不发请求
-  url: "https://config.4231234.xyz/maintenance-report/config.js",
+  url: "https://config-manager.erliujian.workers.dev/maintenance-report/config.js",
   timeoutMs: 8000                // 超时后自动回落本地模板
 }
 ```

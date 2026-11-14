@@ -140,8 +140,8 @@ console.log('\n[源码] 补丁标记、幂等与版本规则');
   check('inject() 对已打补丁的 HTML 幂等', inject(ASSET_HTML) === ASSET_HTML);
 
   const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
-  check('build.gradle versionCode 5', /versionCode\s+5\b/.test(gradle));
-  check('build.gradle versionName "1.4"', /versionName\s+"1\.4"/.test(gradle));
+  check('build.gradle versionCode 6', /versionCode\s+6\b/.test(gradle));
+  check('build.gradle versionName "1.5"', /versionName\s+"1\.5"/.test(gradle));
   check('build.gradle 写明 +0.1 版本规则', gradle.indexOf('+0.1') !== -1);
 
   const main = fs.readFileSync(path.join(ROOT,

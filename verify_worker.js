@@ -139,14 +139,14 @@ function env(over) {
 
   console.log('\n[6] 限定来源模式');
   r = await worker.fetch(req('OPTIONS', '/config.js', { headers: { Origin: 'https://evil.example.com' } }),
-    env({ ALLOWED_ORIGINS: 'https://config.4231234.xyz' }));
+    env({ ALLOWED_ORIGINS: 'https://config-manager.erliujian.workers.dev' }));
   check('不在白名单的来源拿不到自己的 ACAO',
     r.headers.get('Access-Control-Allow-Origin') !== 'https://evil.example.com',
     r.headers.get('Access-Control-Allow-Origin'));
-  r = await worker.fetch(req('OPTIONS', '/config.js', { headers: { Origin: 'https://config.4231234.xyz' } }),
-    env({ ALLOWED_ORIGINS: 'https://config.4231234.xyz' }));
+  r = await worker.fetch(req('OPTIONS', '/config.js', { headers: { Origin: 'https://config-manager.erliujian.workers.dev' } }),
+    env({ ALLOWED_ORIGINS: 'https://config-manager.erliujian.workers.dev' }));
   check('白名单内来源放行',
-    r.headers.get('Access-Control-Allow-Origin') === 'https://config.4231234.xyz',
+    r.headers.get('Access-Control-Allow-Origin') === 'https://config-manager.erliujian.workers.dev',
     r.headers.get('Access-Control-Allow-Origin'));
 
   console.log('\n结果：通过 ' + pass + ' 项，失败 ' + fail + ' 项');

@@ -18,7 +18,7 @@ const CFG = read('config.js');
 const APP = read('app.js');
 const SINGLE = read('维保报告生成器-单文件版.html');
 
-const SERVER_HOST = 'config.4231234.xyz';
+const SERVER_HOST = 'config-manager.erliujian.workers.dev';
 let pass = 0, fail = 0;
 function check(name, ok, detail) {
   if (ok) { pass++; console.log('  PASS  ' + name); }

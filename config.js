@@ -46,7 +46,7 @@ window.APP_CONFIG = {
    * 只同步 window.SYSTEMS（设备模板），本地外观 / 默认值不会被服务器覆盖。 */
   remoteConfig: {
     enabled: true,                 // 设为 false 后按钮只提示，不发请求
-    url: "https://config.4231234.xyz/maintenance-report/config.js",
+    url: "https://config-manager.erliujian.workers.dev/maintenance-report/config.js",
     timeoutMs: 8000                // 超时后自动回落本地模板
   }
 };

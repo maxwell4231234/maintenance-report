@@ -21,7 +21,7 @@ wrangler secret put EDITOR_TOKEN          # 粘贴一个足够长的随机串
 cd cloudflare-worker && wrangler deploy
 ```
 
-部署完用浏览器打开 `https://config.4231234.xyz/?health=1`，返回里 `bucket` / `tokenSet`
+部署完用浏览器打开 `https://config-manager.erliujian.workers.dev/?health=1`，返回里 `bucket` / `tokenSet`
 都为 `true` 就说明绑定与令牌都就位。
 
 ## 路由
@@ -54,34 +54,33 @@ Worker 不会什么都往 bucket 里写：
 这样运营商劫持页、Cloudflare 错误页都不会被当成模板写进去——和 App 端
 `MainActivity` 的校验规则一致。
 
-## 和现有域名的关系（2026-11-14 起）
+## 线上拓扑（2026-11-14 起）
 
-**变更背景**：R2 桶原来的「自定义域」`config.4231234.xyz` 已被删除，域名不再解析，
-App 的「☁ 同步模板」只能超时回落本地模板。
+**变更背景**：原来的 `config.4231234.xyz` 是 R2 桶的自定义域，该域已被删除；
+随后用户决定**彻底不再使用 `4231234.xyz`**，所以任何依赖该域名的方案都作废。
 
-**现在的拓扑**：Worker 自己持有 `config.4231234.xyz`（`wrangler.toml` 里 `custom_domain = true`），
-从 R2 桶 `config-server` 读同一个对象键 `maintenance-report/config.js`：
+**现在的拓扑**：Worker 不绑自有域名，直接用 Cloudflare 免费给的 workers.dev 地址：
 
 ```
 App / 网页 / 编辑器
-      │  https://config.4231234.xyz/maintenance-report/config.js
+      │  https://config-manager.erliujian.workers.dev/maintenance-report/config.js
       ▼
-  Worker（config-4231234）  ← 加 CORS、校验、PUT 鉴权
+  Worker（config-manager）  ← 加 CORS、校验、PUT 鉴权
       ▼
   R2 桶 config-server : maintenance-report/config.js
 ```
 
-两个直接好处：
+一个好处：**编辑器终于能在线读写了**。以前直连 R2 自定义域没有 CORS 头，
+只能靠 `<script>` 注入读、写不了；现在 Worker 带 `Access-Control-Allow-Origin`，
+`file://` 打开（`Origin: null`）也能 PUT。
 
-1. **App 侧零改动**。URL、路径、对象键全都没变，已安装的 1.4 版 APK 不用重打包。
-2. **编辑器终于能在线读写了**。以前直连 R2 自定义域没有 CORS 头，只能靠
-   `<script>` 注入读、写不了；现在 Worker 带 `Access-Control-Allow-Origin`，
-   `file://` 打开（`Origin: null`）也能 PUT。
+代价：workers.dev 地址与旧域名不同，`config.js`、`app.js`、编辑器默认值、
+`MainActivity.CONFIG_URL` 都要改，**APK 需要重新打包并覆盖安装**。
 
-> 如果 `custom_domain` 建不出来（zone 不在同一账号等），把 `routes` 整段注释掉，
-> 用 `wrangler deploy` 打印的 `https://config-4231234.<子域>.workers.dev`，
-> 并同步改 `config.js` 的 `remoteConfig.url` 和 `MainActivity.CONFIG_URL`——
-> 后者要重新打包 APK 并让用户覆盖安装。
+> 以后如果再买新域名，只在 `wrangler.toml` 里加一条
+> `routes = [{ pattern = "config.example.com", custom_domain = true }]` 重新 deploy 即可，
+> Worker 代码不用改；但 App 里的地址是硬编码的，换域名仍要重发 APK。
+> 想避免这个麻烦，就把 App 端的地址改成**可配置**（目前没做）。
 
 ## 验证
 

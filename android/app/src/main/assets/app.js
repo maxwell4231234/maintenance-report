@@ -900,7 +900,7 @@ function applyProjectData(d){
  * ========================================================================== */
 const REMOTE_CFG = CFG.remoteConfig || {
   enabled: true,
-  url: "https://config.4231234.xyz/maintenance-report/config.js",
+  url: "https://config-manager.erliujian.workers.dev/maintenance-report/config.js",
   timeoutMs: 8000
 };
 const syncBtn = document.getElementById("btnSyncRemote");

@@ -1,37 +1,30 @@
 # Cloudflare Worker 配置（config.js 的 R2 读写中转）
 #
-# 2026-11-14 变更：R2 桶「自定义域」被删除，config.4231234.xyz 不再解析。
-# 现在改为由本 Worker 直接接住这个域名（custom_domain），桶名同时换成 config-server。
+# 2026-11-14：用户不再使用 4231234.xyz（R2 自定义域已删、zone 也放弃），
+# 改用 Cloudflare 免费提供的 workers.dev 地址，不绑定任何自有域名：
 #
-#   好处：App / 网页请求的地址一字不改
-#         https://config.4231234.xyz/maintenance-report/config.js
-#         已在手机上安装的 1.4 版 APK 不用重新打包、不用重装，自动恢复拉取。
+#     https://config-manager.erliujian.workers.dev/maintenance-report/config.js
+#
+# 注意 name 必须与已部署的 Worker 一致（config-manager），否则 deploy 会另建一个新 Worker。
 #
 # 用法：
 #   npm i -g wrangler
 #   wrangler login
-#   wrangler secret put EDITOR_TOKEN        # 输入一个足够长的随机串
-#   cd cloudflare-worker && wrangler deploy
-#
-# 部署后用浏览器打开 https://config.4231234.xyz/?health=1 看绑定是否就位。
+#   wrangler secret put EDITOR_TOKEN                 # 输入一个足够长的随机串
+#   cd cloudflare-worker && wrangler deploy          # 部署到 config-manager
+#   curl "https://config-manager.erliujian.workers.dev/?health=1"   # 期望 bucket:true tokenSet:true
 
-name = "config-4231234"
+name = "config-manager"
 main = "r2-config-worker.js"
 compatibility_date = "2026-01-01"
 
-# Worker 直接持有 config.4231234.xyz（自动建 DNS + 路由，替代原来的 R2 自定义域）。
-# 注意 pattern 只写主机名，不要带 /* 或路径；custom_domain = true 时由 Cloudflare 建记录。
-routes = [
-  { pattern = "config.4231234.xyz", custom_domain = true }
-]
-
-# 若该 zone 不在当前账号、custom_domain 建不出来，就把上面 routes 整段注释掉，
-# 改用 wrangler 部署后打印的 https://config-4231234.<子域>.workers.dev，
-# 再把 config.js 的 remoteConfig.url 与 MainActivity.CONFIG_URL 换成它（届时需重新发 APK）。
+# 不配 routes / custom_domain：workers.dev 是 Worker 自带的默认入口，部署即有。
+# 以后如果又买了新域名，在这里加：
+#   routes = [{ pattern = "config.example.com", custom_domain = true }]
+# 再 wrangler deploy 即可，Worker 代码不用改。
 
 [vars]
-# R2 里的对象键。必须与 App 请求的路径一致：
-#   域名/maintenance-report/config.js  →  键 = maintenance-report/config.js
+# R2 里的对象键
 CONFIG_KEY = "maintenance-report/config.js"
 
 # 允许的页面来源；"*" 表示不限。
@@ -41,7 +34,7 @@ ALLOWED_ORIGINS = "*"
 # 写入令牌不放这里，用 secret：wrangler secret put EDITOR_TOKEN
 
 # 绑定 R2 bucket，变量名必须是 CONFIG_BUCKET
-# 2026-11-14：桶名由 maintenance-configs 改为 config-server（用户新建的桶）
+# 2026-11-14：桶名由 maintenance-configs 改为 config-server
 [[r2_buckets]]
 binding = "CONFIG_BUCKET"
 bucket_name = "config-server"

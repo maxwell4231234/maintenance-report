@@ -65,7 +65,7 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
 
-    private static final String CONFIG_URL = "https://config.4231234.xyz/maintenance-report/config.js";
+    private static final String CONFIG_URL = "https://config-manager.erliujian.workers.dev/maintenance-report/config.js";
     private static final String ASSET_BASE = "file:///android_asset/";
     private static final String PAGE_URL = ASSET_BASE + "index.html";
     private static final String CONFIG_LOCAL_URL = ASSET_BASE + "config.js";

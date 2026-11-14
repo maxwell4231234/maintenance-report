@@ -1302,10 +1302,13 @@ function collectStoreForm() {
   store.useR2ForImport = $('r2UseForImport').checked;
   store.rememberToken = $('r2Remember').checked;
 }
-/* 填错成 R2 自定义域是很常见的坑：这里给一句到点上的提醒，不拦着不让人填 */
+/* 填错成 R2 自定义域 / S3 端点是两个很常见的坑：这里给一句到点上的提醒，不拦着不让人填 */
 function endpointWarn() {
   var u = normalizeBase(store.r2.endpoint);
   if (!u) return '';
+  if (/\.r2\.cloudflarestorage\.com/i.test(u)) {
+    return '这是 R2 的 S3 API 端点（控制台 Bucket details 顶部那个），每个请求都要 AWS 签名，浏览器读不到。请填 Worker 地址。';
+  }
   if (/\.r2\.dev$/i.test(u)) {
     return '这是 R2 的 r2.dev 开发域名，不带 CORS 头，网页读不到。请填 Worker 地址。';
   }

@@ -1,36 +1,47 @@
 # Cloudflare Worker 配置（config.js 的 R2 读写中转）
 #
+# 2026-11-14 变更：R2 桶「自定义域」被删除，config.4231234.xyz 不再解析。
+# 现在改为由本 Worker 直接接住这个域名（custom_domain），桶名同时换成 config-server。
+#
+#   好处：App / 网页请求的地址一字不改
+#         https://config.4231234.xyz/maintenance-report/config.js
+#         已在手机上安装的 1.4 版 APK 不用重新打包、不用重装，自动恢复拉取。
+#
 # 用法：
 #   npm i -g wrangler
 #   wrangler login
-#   wrangler r2 bucket create maintenance-configs
 #   wrangler secret put EDITOR_TOKEN        # 输入一个足够长的随机串
-#   wrangler deploy
+#   cd cloudflare-worker && wrangler deploy
 #
-# 部署后用浏览器打开 Worker 域名，首页会显示 R2 绑定与令牌是否就位。
+# 部署后用浏览器打开 https://config.4231234.xyz/?health=1 看绑定是否就位。
 
 name = "config-4231234"
 main = "r2-config-worker.js"
 compatibility_date = "2026-01-01"
 
-# 已有自定义域（App 拉的 config.4231234.xyz）就绑这里；
-# 若该域名当前指向 R2 自定义域，请改为单独的子域，再把编辑器的
-# 「Worker 地址」指向它，见 README。
-# routes = [
-#   { pattern = "config.4231234.xyz/*", zone_name = "4231234.xyz" }
-# ]
+# Worker 直接持有 config.4231234.xyz（自动建 DNS + 路由，替代原来的 R2 自定义域）。
+# 注意 pattern 只写主机名，不要带 /* 或路径；custom_domain = true 时由 Cloudflare 建记录。
+routes = [
+  { pattern = "config.4231234.xyz", custom_domain = true }
+]
+
+# 若该 zone 不在当前账号、custom_domain 建不出来，就把上面 routes 整段注释掉，
+# 改用 wrangler 部署后打印的 https://config-4231234.<子域>.workers.dev，
+# 再把 config.js 的 remoteConfig.url 与 MainActivity.CONFIG_URL 换成它（届时需重新发 APK）。
 
 [vars]
-# R2 里的对象键，决定文件落在 bucket 的哪一层
+# R2 里的对象键。必须与 App 请求的路径一致：
+#   域名/maintenance-report/config.js  →  键 = maintenance-report/config.js
 CONFIG_KEY = "maintenance-report/config.js"
 
-# 允许的页面来源；"*" 表示不限。收紧时可写
-# ALLOWED_ORIGINS = "https://config.4231234.xyz"
+# 允许的页面来源；"*" 表示不限。
+# 编辑器可能用 file:// 打开（Origin: null），Worker 内部对 null 始终放行。
 ALLOWED_ORIGINS = "*"
 
 # 写入令牌不放这里，用 secret：wrangler secret put EDITOR_TOKEN
 
 # 绑定 R2 bucket，变量名必须是 CONFIG_BUCKET
+# 2026-11-14：桶名由 maintenance-configs 改为 config-server（用户新建的桶）
 [[r2_buckets]]
 binding = "CONFIG_BUCKET"
-bucket_name = "maintenance-configs"
+bucket_name = "config-server"

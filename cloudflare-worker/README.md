@@ -16,12 +16,13 @@
 ```bash
 npm i -g wrangler
 wrangler login
-wrangler r2 bucket create maintenance-configs
+wrangler r2 bucket create config-server   # 桶名（2026-11-14 起用这个）
 wrangler secret put EDITOR_TOKEN          # 粘贴一个足够长的随机串
 cd cloudflare-worker && wrangler deploy
 ```
 
-部署完用浏览器打开 Worker 域名，首页会直接显示 **R2 绑定 / 写入令牌** 是否就位。
+部署完用浏览器打开 `https://config.4231234.xyz/?health=1`，返回里 `bucket` / `tokenSet`
+都为 `true` 就说明绑定与令牌都就位。
 
 ## 路由
 
@@ -53,16 +54,34 @@ Worker 不会什么都往 bucket 里写：
 这样运营商劫持页、Cloudflare 错误页都不会被当成模板写进去——和 App 端
 `MainActivity` 的校验规则一致。
 
-## 和现有域名怎么共存
+## 和现有域名的关系（2026-11-14 起）
 
-现在 App 拉的是 `https://config.4231234.xyz/maintenance-report/config.js`，这个域名已经能正常返回配置（**没有 CORS 头**，所以只有 App 能拉，网页读不到）。
+**变更背景**：R2 桶原来的「自定义域」`config.4231234.xyz` 已被删除，域名不再解析，
+App 的「☁ 同步模板」只能超时回落本地模板。
 
-按目标选择：
+**现在的拓扑**：Worker 自己持有 `config.4231234.xyz`（`wrangler.toml` 里 `custom_domain = true`），
+从 R2 桶 `config-server` 读同一个对象键 `maintenance-report/config.js`：
 
-| 你想要 | 做法 |
-|---|---|
-| 只让**编辑器**能读写，App 保持现状 | Worker 绑一个新子域（如 `editor.4231234.xyz`），编辑器「Worker 地址」填它；`config.4231234.xyz` 不动 |
-| 让**编辑器和 App 都吃 Worker** | 把 `config.4231234.xyz/*` 路由给 Worker（`wrangler.toml` 里 `routes` 已注释好），编辑器「Worker 地址」填同一个域名即可 |
+```
+App / 网页 / 编辑器
+      │  https://config.4231234.xyz/maintenance-report/config.js
+      ▼
+  Worker（config-4231234）  ← 加 CORS、校验、PUT 鉴权
+      ▼
+  R2 桶 config-server : maintenance-report/config.js
+```
+
+两个直接好处：
+
+1. **App 侧零改动**。URL、路径、对象键全都没变，已安装的 1.4 版 APK 不用重打包。
+2. **编辑器终于能在线读写了**。以前直连 R2 自定义域没有 CORS 头，只能靠
+   `<script>` 注入读、写不了；现在 Worker 带 `Access-Control-Allow-Origin`，
+   `file://` 打开（`Origin: null`）也能 PUT。
+
+> 如果 `custom_domain` 建不出来（zone 不在同一账号等），把 `routes` 整段注释掉，
+> 用 `wrangler deploy` 打印的 `https://config-4231234.<子域>.workers.dev`，
+> 并同步改 `config.js` 的 `remoteConfig.url` 和 `MainActivity.CONFIG_URL`——
+> 后者要重新打包 APK 并让用户覆盖安装。
 
 ## 验证
 

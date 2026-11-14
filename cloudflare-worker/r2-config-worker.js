@@ -18,10 +18,14 @@
  *
  *  部署：
  *    npm i -g wrangler && wrangler login
- *    wrangler r2 bucket create maintenance-configs
+ *    wrangler r2 bucket create config-server
  *    wrangler secret put EDITOR_TOKEN
- *    wrangler deploy r2-config-worker.js --name config-4231234 --compatibility-date 2026-01-01
- *    # 或把本文件放进一个带 wrangler.toml 的项目里 wrangler deploy
+ *    cd cloudflare-worker && wrangler deploy
+ *    # wrangler.toml 里已把 config.4231234.xyz 作为 custom_domain 绑到本 Worker，
+ *    # 部署即在 Cloudflare 侧建好 DNS + 路由，取代原先的 R2 自定义域。
+ *
+ *  注意 GET /maintenance-report/config.js 与 GET /config.js 等价（都指向 CONFIG_KEY），
+ *  所以 App 沿用的旧地址 https://config.4231234.xyz/maintenance-report/config.js 无需改动。
  *
  *  为什么写令牌放 X-Editor-Token 而不是 Authorization：
  *    编辑器可能用 file:// 打开，此时请求带 Origin: null；带 Authorization 头会

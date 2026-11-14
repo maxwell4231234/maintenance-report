@@ -165,11 +165,17 @@ R2 配置项（存在浏览器 localStorage）：
 
 ### 为什么用 `<script>` 注入而不是 `fetch()`
 
-配置服务器 `https://config.4231234.xyz/maintenance-report/config.js` 没有返回
-`Access-Control-Allow-Origin`，浏览器里 `fetch()` 跨域会被 CORS 拦掉。而 `config.js` 本身就是
-`window.SYSTEMS = {...}` 这样的赋值语句，用动态 `<script src>` 注入执行不受 CORS 限制——
-这与 Android App 的「执行远程 config.js」是同一套模型。URL 带 `_t=时间戳` 避免命中旧缓存，
-Service Worker 也会跳过跨域请求，不缓存它。
+`config.js` 本身就是 `window.SYSTEMS = {...}` 这样的赋值语句，用动态 `<script src>` 注入执行即可读取。
+这条路径**不经过 CORS**，所以无论服务器（R2 自定义域 / Worker）有没有 `Access-Control-Allow-Origin` 都能读——
+2026-11-14 之前服务器是 R2 自定义域，没有 CORS 头，`fetch()` 会被直接拦掉，只能这么绕。
+现在虽然改由 Worker 提供（带 CORS，`fetch()` 也能读），但仍保留 `<script>` 注入：少一次预检、
+与 Android App 的「执行远程 config.js」是同一套模型、老部署不动也不会坏。
+
+URL 带 `_t=时间戳` 避免命中旧缓存，Service Worker 也会跳过跨域请求，不缓存它。
+
+> 2026-11-14：R2 桶的自定义域被删除后，`config.4231234.xyz` 改由
+> Worker `config-4231234` 持有（见 [`cloudflare-worker/README.md`](cloudflare-worker/README.md)）。
+> 地址、路径、对象键都没变，所以本页和 App 都不用改。
 
 ### 同步了什么、保护了什么
 

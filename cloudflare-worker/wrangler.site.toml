@@ -1,0 +1,36 @@
+# ==========================================================================
+#  maintenance-report 站点 Worker（读取端）
+#
+#  部署：
+#    cd cloudflare-worker
+#    npx wrangler deploy --config wrangler.site.toml
+#
+#  它同时承担两件事：托管网页静态资源 + 让 /config.js 由 R2 直出。
+#  编辑端仍是另一个 Worker：config-manager（见 wrangler.toml）。
+#
+#  ⚠️ run_worker_first 必须包含 /config.js：
+#     Workers Static Assets 默认「资产优先」，命中静态文件就不会执行 Worker。
+#     不加这一行，/config.js 永远返回站点里那份本地副本，读不到 R2。
+# ==========================================================================
+
+name = "maintenance-report"
+main = "site-worker.js"
+compatibility_date = "2026-01-01"
+
+# 静态资源：仓库根就是站点目录，靠 .assetsignore 排除源码与构建产物
+[assets]
+directory = ".."
+binding = "ASSETS"
+run_worker_first = ["/config.js"]
+
+# 读取端要能访问 R2，否则只能返回站点里的本地副本
+[[r2_buckets]]
+binding = "CONFIG_BUCKET"
+bucket_name = "config-server"
+
+[vars]
+# 与编辑端（config-manager）写入的键保持一致
+CONFIG_KEY = "maintenance-report/config.js"
+
+# 以后如果给站点绑自有域名，在这里加：
+# routes = [{ pattern = "report.example.com", custom_domain = true }]

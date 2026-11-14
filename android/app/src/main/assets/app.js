@@ -952,6 +952,10 @@ function syncRemoteConfig(){
   timer = setTimeout(() => finish("读取超时（" + Math.round(tmo / 1000) + "s），仍用本地模板", "warn"), tmo);
 
   script.onload = () => {
+    /* 站点 Worker 从 R2 直出时会追加 window.__CONFIG_SOURCE__="r2"；
+     * 没有这个标记说明拿到的是站点自带的本地副本（Worker 没配好或 R2 里没对象）。 */
+    const fromR2 = window.__CONFIG_SOURCE__ === "r2";
+    try{ delete window.__CONFIG_SOURCE__; delete window.__CONFIG_ETAG__; }catch(e){}
     try{
       const remote = window.SYSTEMS;
       if(!isValidSystems(remote)) throw new Error("远程配置结构不合法");
@@ -980,7 +984,9 @@ function syncRemoteConfig(){
         sysSelect.value = ""; tplSelect.disabled = true;
       }
       render();
-      finish("☁ 服务器模板（" + Object.keys(SYSTEMS).length + " 个系统）", "ok");
+      finish(fromR2
+        ? "☁ 服务器模板（" + Object.keys(SYSTEMS).length + " 个系统）"
+        : "站点本地副本 · R2 未接通", fromR2 ? "ok" : "warn");
     }catch(e){
       finish("服务器模板结构不完整，仍用本地模板", "warn");
     }

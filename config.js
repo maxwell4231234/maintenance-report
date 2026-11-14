@@ -43,10 +43,15 @@ window.APP_CONFIG = {
 
   /* 远程模板同步（网页版工具栏「☁ 同步模板」按钮用）
    * 服务器上的 config.js 是赋值语句，浏览器用动态 <script> 注入读取，不受 CORS 限制。
-   * 只同步 window.SYSTEMS（设备模板），本地外观 / 默认值不会被服务器覆盖。 */
+   * 只同步 window.SYSTEMS（设备模板），本地外观 / 默认值不会被服务器覆盖。
+   *
+   * 读、写分成两个 Worker（2026-11-14 起）：
+   *   读 → maintenance-report（站点 Worker，/config.js 由 R2 直出，与页面同源）
+   *   写 → config-manager（取 R2 写入，需 X-Editor-Token，编辑器用）
+   * 两者操作同一个 R2 对象：maintenance-report/config.js */
   remoteConfig: {
     enabled: true,                 // 设为 false 后按钮只提示，不发请求
-    url: "https://config-manager.erliujian.workers.dev/maintenance-report/config.js",
+    url: "https://maintenance-report.erliujian.workers.dev/config.js",
     timeoutMs: 8000                // 超时后自动回落本地模板
   }
 };

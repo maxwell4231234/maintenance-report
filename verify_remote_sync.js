@@ -65,8 +65,10 @@ function mkPage() {
 
 /* 构造一份「服务器版 config.js」：新增系统 + 修改现有系统的检查项 + 故意篡改 APP_CONFIG */
 function serverConfigText(newSystems) {
+  /* 模拟站点 Worker 从 R2 直出：末尾追加来源标记 */
   return 'window.APP_CONFIG = { logo: "HACKED.jpg", defaults: { dept: "HACK", remark: "HACK" } };\n'
-    + 'window.SYSTEMS = ' + JSON.stringify(newSystems) + ';\n';
+    + 'window.SYSTEMS = ' + JSON.stringify(newSystems) + ';\n'
+    + ';window.__CONFIG_SOURCE__="r2";\n';
 }
 function realSystems() {
   return Function('"use strict"; var window = {}; ' + CFG + '; return window.SYSTEMS;')();
@@ -171,6 +173,21 @@ function respond(ctx, text) {
     check('结构非法时本地 10 个系统未被破坏',
       c.w.document.getElementById('sysSelect').options.length === 11);
     check('结构非法时 APP_CONFIG 仍被恢复', c.w.eval('CFG === window.APP_CONFIG'));
+  }
+  // 4.1b 拿到了配置但没有 R2 标记：说明是站点自带的本地副本，不是服务器版本
+  {
+    const c = mkPage();
+    fire(c.w.document.getElementById('btnSyncRemote'), 'click', c.w);
+    c.w.eval('window.APP_CONFIG = {}; window.SYSTEMS = ' + JSON.stringify(realSystems()) + ';');
+    c.cap.node.onload();
+    const txt = c.w.document.getElementById('syncStatus').textContent;
+    check('无 R2 标记 → 提示「站点本地副本」而不是假报成功',
+      txt.indexOf('站点本地副本') !== -1, txt);
+    check('无 R2 标记时状态是 warn 而非 ok',
+      c.w.document.getElementById('syncStatus').className.indexOf('sync-warn') !== -1,
+      c.w.document.getElementById('syncStatus').className);
+    check('无 R2 标记时模板仍被应用（不阻断本地使用）',
+      c.w.document.getElementById('sysSelect').options.length === 11);
   }
   // 4.2 网络失败
   {

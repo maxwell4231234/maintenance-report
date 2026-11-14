@@ -80,6 +80,11 @@ function mkDiag(opts) {
             { 'content-type': 'text/javascript' }));
         }
         /* 远端地址 */
+        if (/\?health=1/.test(s)) {
+          const h = opts.health || { ok: true, bucket: true, tokenSet: true, key: 'maintenance-report/config.js' };
+          return Promise.resolve(mkResp(JSON.stringify(h), opts.healthStatus || 200,
+            { 'content-type': 'application/json' }));
+        }
         if (opts.remoteThrow) return Promise.reject(new TypeError('Failed to fetch'));
         if (opts.remoteStatus && opts.remoteStatus !== 200) {
           return Promise.resolve(mkResp('{"error":"对象不存在"}', opts.remoteStatus,
@@ -128,6 +133,7 @@ async function verdictOf(opts) {
     text: c.w.document.getElementById('sVerdict').textContent,
     addrBadge: c.w.document.getElementById('bAddr').textContent,
     fetchBadge: c.w.document.getElementById('bFetch').textContent,
+    healthBadge: c.w.document.getElementById('bHealth').textContent,
     scriptBadge: c.w.document.getElementById('bScript').textContent,
     errors: c.errors
   };
@@ -148,10 +154,18 @@ async function verdictOf(opts) {
 
   /* 2.2 正常 */
   const okSys = JSON.stringify(systemsJson(3));
-  const r2 = await verdictOf({ localText: CFG, scriptMode: 'ok', scriptCode: 'window.SYSTEMS=' + okSys + ';' });
+  const r2 = await verdictOf({ localText: CFG, scriptMode: 'ok',
+    scriptCode: 'window.__CONFIG_SOURCE__="r2";window.SYSTEMS=' + okSys + ';' });
   check('地址对 + 可达 + 结构完整 → 判定「正常」', r2.badge === '正常', r2.badge + ' | ' + r2.text.slice(0, 70));
   check('正常时报告系统数量', r2.text.indexOf('3 个系统') !== -1, r2.text.slice(0, 80));
   check('script 加载徽标为「正常」', r2.scriptBadge === '正常', r2.scriptBadge);
+
+  /* 2.2b 读到的是站点本地副本（Worker 没接 R2） */
+  const r2b = await verdictOf({ localText: CFG, scriptMode: 'ok',
+    scriptCode: 'window.SYSTEMS=' + okSys + ';' });
+  check('读到本地副本（无 R2 标记）→ 判定「没走 R2」', r2b.badge === '没走 R2', r2b.badge);
+  check('提示绑定 CONFIG_BUCKET 或部署读取脚本',
+    r2b.text.indexOf('CONFIG_BUCKET') !== -1 || r2b.text.indexOf('site-worker') !== -1);
 
   /* 2.3 404（桶里没对象） */
   const r3 = await verdictOf({ localText: CFG, remoteStatus: 404, scriptMode: 'error' });
@@ -178,6 +192,35 @@ async function verdictOf(opts) {
     localText: CFG.replace(/(remoteConfig\s*:\s*\{\s*)enabled\s*:\s*true/, '$1enabled: false')
   });
   check('enabled=false → 判定「已关闭」', r7.badge === '已关闭', r7.badge);
+
+  /* 2.7b 对象键不一致：能保存、读不到（本轮新怀疑点） */
+  const r7b = await verdictOf({
+    localText: CFG.replace(REAL_URL, 'https://config-manager.erliujian.workers.dev/maintenance-report/config.js'),
+    health: { ok: true, bucket: true, tokenSet: true, key: 'config.js' },
+    remoteStatus: 404,
+    scriptMode: 'error'
+  });
+  check('CONFIG_KEY 与请求路径不一致 → 判定「键不匹配」', r7b.badge === '键不匹配', r7b.badge);
+  check('键不匹配时点明「能保存却读不到」', r7b.text.indexOf('能保存') !== -1, r7b.text.slice(0, 80));
+  check('键不匹配时给出改 CONFIG_KEY 的修复提示', r7b.text.indexOf('CONFIG_KEY') !== -1);
+  check('健康检查卡片标红为「键不匹配」', r7b.healthBadge === '键不匹配', r7b.healthBadge);
+
+  /* 2.7c 未绑定 R2 */
+  const r7c = await verdictOf({
+    localText: CFG,
+    health: { ok: false, bucket: false, tokenSet: false, key: 'maintenance-report/config.js' },
+    remoteThrow: true,
+    scriptMode: 'error'
+  });
+  check('Worker 未绑定 R2 → 判定「未绑定桶」', r7c.badge === '未绑定桶', r7c.badge);
+  check('未绑定时提示绑定 CONFIG_BUCKET', r7c.text.indexOf('CONFIG_BUCKET') !== -1);
+
+  /* 2.7d 健康检查读不到（Worker 不是 config-manager）时不影响主判定 */
+  const r7d = await verdictOf({
+    localText: CFG, healthStatus: 404, scriptMode: 'ok',
+    scriptCode: 'window.__CONFIG_SOURCE__="r2";window.SYSTEMS=' + JSON.stringify(systemsJson(2)) + ';'
+  });
+  check('健康检查不可用时不干扰结论', r7d.badge === '正常', r7d.badge + ' | ' + r7d.text.slice(0, 50));
 
   /* 2.8 本站 config.js 读不到且无内联配置 */
   const r8 = await verdictOf({ localFail: true });

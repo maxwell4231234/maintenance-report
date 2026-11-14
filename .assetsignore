@@ -1,0 +1,34 @@
+# Workers Static Assets 上传白名单的反向配置：
+# `wrangler.site.toml` 用 directory = ".."（仓库根）作为站点目录，
+# 这里排除源码、构建脚本、Android 工程等，只把网页资产传上去。
+#
+# 部署：cd cloudflare-worker && npx wrangler deploy --config wrangler.site.toml
+
+# --- 源码与工程 ---
+android/
+cloudflare-worker/
+.workbuddy/
+.git/
+.Trash-0/
+node_modules/
+
+# --- 构建 / 验证脚本 ---
+*.py
+verify_*.js
+package.json
+package-lock.json
+.diag_check.js
+
+# --- 文档 ---
+*.md
+README*
+LICENSE
+
+# --- 不进站点的构建产物 ---
+# 注意：config-editor.html 是放行的（可在线上直接打开编辑器），不要加到这里
+维保报告生成器-单文件版.html
+
+# --- 杂项 ---
+.gitignore
+.gitattributes
+.DS_Store

@@ -63,8 +63,8 @@ check('按 MODE_OPEN_MULTIPLE 判断是否多选', MAIN.indexOf('MODE_OPEN_MULTI
 check('onShowFileChooser 传入 params', /startFileChooser\(callback,\s*params\)/.test(MAIN));
 
 console.log('\n[5] 版本规则');
-check('versionCode 7', /versionCode\s+7\b/.test(GRADLE));
-check('versionName "1.6"', /versionName\s+"1\.6"/.test(GRADLE));
+check('versionCode 8', /versionCode\s+8\b/.test(GRADLE));
+check('versionName "1.7"', /versionName\s+"1\.7"/.test(GRADLE));
 
 console.log('\n[6] 运行时（内联渲染 assets）');
 const page = ASSETS

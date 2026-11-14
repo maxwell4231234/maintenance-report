@@ -50,12 +50,17 @@ button.primary:hover{background:#1765cc}
   </div>
 
   <div class="card">
-    <h2>3. 用 &lt;script&gt; 实际加载（与 App 内行为一致） <span id="bScript" class="badge b-idle">检测中</span></h2>
+    <h2>3. Worker 健康检查（<code>?health=1</code>） <span id="bHealth" class="badge b-idle">检测中</span></h2>
+    <div id="sHealth"></div>
+  </div>
+
+  <div class="card">
+    <h2>4. 用 &lt;script&gt; 实际加载（与 App 内行为一致） <span id="bScript" class="badge b-idle">检测中</span></h2>
     <div id="sScript"></div>
   </div>
 
   <div class="card">
-    <h2>4. 结论 <span id="bVerdict" class="badge b-idle">待定</span></h2>
+    <h2>5. 结论 <span id="bVerdict" class="badge b-idle">待定</span></h2>
     <div id="sVerdict" class="verdict">正在诊断…</div>
   </div>
 
@@ -163,7 +168,51 @@ button.primary:hover{background:#1765cc}
       });
   }
 
-  /* ---------- 3. script 注入加载 ---------- */
+  /* ---------- 2b. Worker 健康检查：暴露 CONFIG_KEY ---------- */
+  /* 最有价值的一项：Worker 的 PUT /config.js 与 GET /maintenance-report/config.js
+   * 都走 CONFIG_KEY 这个对象键。若 CONFIG_KEY 被改过，就会出现「能保存、读不到」——
+   * 现象与「网页版同步失败」完全一致，光看页面是发现不了的。 */
+  function probeHealth(url){
+    var origin;
+    try { origin = new URL(url).origin; }
+    catch(e){ return Promise.resolve({ error: "地址不是合法 URL" }); }
+    var target = origin + "/?health=1";
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = setTimeout(function(){ if(ctrl) ctrl.abort(); }, 10000);
+    return fetch(target, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined })
+      .then(function(r){
+        return r.text().then(function(t){
+          clearTimeout(timer);
+          var obj = null;
+          try { obj = JSON.parse(t); } catch(e) {}
+          if(!obj) return { error: "返回的不是 JSON（可能不是 config-manager Worker）", raw: t.slice(0, 120) };
+          obj._status = r.status;
+          return obj;
+        });
+      })
+      .catch(function(err){ clearTimeout(timer); return { error: err.name + ": " + err.message }; });
+  }
+
+  /* 从 URL 反推请求的对象键，用于和 health 里的 CONFIG_KEY 比对 */
+  function expectKey(url){
+    try {
+      var p = new URL(url).pathname.replace(/^\/+/, "");
+      return p || "config.js";
+    } catch(e){ return ""; }
+  }
+
+  /* 是否是「键不匹配」的真问题：
+   * - /config.js 是固定别名路径，Worker 内部会映射到 CONFIG_KEY，path 与 key 不同属正常
+   * - 但如果请求的是带前缀的路径（如 /maintenance-report/config.js），key 却是别的，
+   *   说明「存到一个键、读另一个键」——表现就是能保存、读不到 */
+  function keyMismatch(want, got){
+    if(!got || !want) return false;
+    if(want === got) return false;
+    if(want === "config.js") return false;   /* 固定别名，正常 */
+    return true;
+  }
+
+
   function probeScript(url, timeoutMs){
     return new Promise(function(resolve){
       var s = document.createElement("script");
@@ -192,7 +241,10 @@ button.primary:hover{background:#1765cc}
           }
         }
         if(s.parentNode) s.parentNode.removeChild(s);
-        resolve({ ok: true, systems: n, problems: problems, hasAppConfig: !!window.APP_CONFIG });
+        /* 站点 Worker 从 R2 直出时会带这个标记；没有就是站点里的本地副本 */
+        var fromR2 = window.__CONFIG_SOURCE__ === "r2";
+        try { delete window.__CONFIG_SOURCE__; delete window.__CONFIG_ETAG__; } catch(e){}
+        resolve({ ok: true, systems: n, problems: problems, hasAppConfig: !!window.APP_CONFIG, fromR2: fromR2 });
       };
       s.onerror = function(){
         if(done) return; done = true;
@@ -256,10 +308,45 @@ button.primary:hover{background:#1765cc}
     $("#sFetch").innerHTML = html;
   }
 
+  function renderHealth(h){
+    var html = "";
+    if(!h || h.error){
+      html += row("结果", '<span style="color:#b06000">' + esc((h && h.error) || "未获取") + "</span>");
+      html += row("说明", "健康检查失败通常只是 Worker 未部署到该域名，不影响下面的实际加载测试。");
+      setBadge("#bHealth", "warn", "读不到");
+      $("#sHealth").innerHTML = html;
+      return;
+    }
+    var want = expectKey(state.url);
+    var got = h.key || "";
+    var mismatched = keyMismatch(want, got);
+
+    html += row("R2 绑定", h.bucket ? '<span style="color:#1e8e3e">已绑定 CONFIG_BUCKET</span>'
+      : '<span style="color:#d93025">未绑定 CONFIG_BUCKET</span>');
+    html += row("写入令牌", h.tokenSet ? "已配置 EDITOR_TOKEN" : '<span style="color:#b06000">未配置（PUT 会被拒）</span>');
+    html += row("Worker 里的对象键", got
+      ? '<code style="color:' + (mismatched ? "#d93025" : "#1e8e3e") + '">' + esc(got) + "</code>"
+      : "<em>未返回 key</em>");
+    html += row("页面请求的键", want ? "<code>" + esc(want) + "</code>" : "<em>无法推导</em>");
+
+    if(mismatched){
+      html += row("判定", '<span style="color:#d93025">不一致 —— 这就是「能保存、读不到」的原因</span>');
+      setBadge("#bHealth", "bad", "键不匹配");
+    }else if(!h.bucket){
+      setBadge("#bHealth", "bad", "未绑定桶");
+    }else{
+      setBadge("#bHealth", "ok", "正常");
+    }
+    $("#sHealth").innerHTML = html;
+  }
+
   function renderScript(r){
     var html = "";
     if(r.ok){
       html += row("加载结果", '<span style="color:#1e8e3e">成功</span>');
+      html += row("配置来源", r.fromR2
+        ? '<span style="color:#1e8e3e">R2（服务器实时版本）</span>'
+        : '<span style="color:#b06000">站点本地副本（没走 R2）</span>');
       html += row("系统数量", r.systems + " 个");
       html += row("结构问题", r.problems.length ? '<span style="color:#b06000">' + esc(r.problems.slice(0, 6).join("；")) + "</span>" : "无");
       setBadge("#bScript", r.problems.length ? "warn" : "ok", r.problems.length ? "加载成功但有结构问题" : "正常");
@@ -288,6 +375,26 @@ button.primary:hover{background:#1765cc}
       html = "<b>根因找到了：本站用的还是旧地址。</b><br>"
         + "域名 <code>4231234.xyz</code> 已弃用，请求必然失败，所以「☁ 同步模板」一直回落本地模板。<br>"
         + "解决：把最新版 <code>config.js</code>（以及 <code>app.js</code>）重新上传到本站，覆盖旧的。";
+    }else if(state.health && !state.health.error
+             && keyMismatch(expectKey(state.url), state.health.key)){
+      kind = "bad"; badge = "键不匹配";
+      html = "<b>根因找到了：对象键不一致。</b><br>"
+        + "Worker 里 <code>CONFIG_KEY</code> = <code>" + esc(state.health.key) + "</code>，"
+        + "而页面请求的是 <code>" + esc(expectKey(state.url)) + "</code>。<br>"
+        + "这也解释了为什么编辑器<b>能保存</b>（PUT <code>/config.js</code> 永远命中）却<b>读不到</b>。<br>"
+        + "解决：在 Worker 设置里把变量 <code>CONFIG_KEY</code> 改成 "
+        + "<code>" + esc(expectKey(state.url)) + "</code>，或删掉该变量用默认值。";
+    }else if(state.health && !state.health.error && state.health.bucket === false){
+      kind = "bad"; badge = "未绑定桶";
+      html = "Worker 没有绑定 R2：在设置 → 绑定里添加 R2 存储桶，变量名 <code>CONFIG_BUCKET</code>，"
+        + "选 <code>config-server</code>。";
+    }else if(s.ok && !s.problems.length && s.fromR2 === false){
+      kind = "warn"; badge = "没走 R2";
+      html = "能读到 <code>config.js</code>，但拿到的是<b>站点里随页面发布的本地副本</b>，不是 R2 里的版本。<br>"
+        + "说明站点 Worker 没有从 R2 取到对象，通常有两种原因：<br>"
+        + "① 这个 Worker 没有绑定 R2（设置 → 绑定 → R2 存储桶，变量名 <code>CONFIG_BUCKET</code>，选 <code>config-server</code>）；<br>"
+        + "② 有绑定但部署的不是带读取逻辑的脚本（见 <code>cloudflare-worker/site-worker.js</code>）。<br>"
+        + "这种情况下页面能正常用，只是模板不会跟着服务器更新。";
     }else if(s.ok && !s.problems.length){
       kind = "ok"; badge = "正常";
       html = "一切正常：地址对、服务器可达、模板结构完整。点「☁ 同步模板」应当能拿到 "
@@ -320,6 +427,7 @@ button.primary:hover{background:#1765cc}
     logLines.push("远端地址：" + (state.url || "（无）"));
     logLines.push("enabled：" + String(state.enabled));
     logLines.push("fetch：" + JSON.stringify({ ok: f.ok, status: f.status, ct: f.ct, ms: f.ms, error: f.error }));
+    logLines.push("health：" + JSON.stringify(state.health || {}));
     logLines.push("script：" + JSON.stringify(s));
     logLines.push("结论：" + badge);
   }
@@ -327,12 +435,15 @@ button.primary:hover{background:#1765cc}
   function run(){
     $("#sAddr").innerHTML = '<span class="muted">读取中…</span>';
     $("#sFetch").innerHTML = '<span class="muted">等待地址…</span>';
+    $("#sHealth").innerHTML = '<span class="muted">等待地址…</span>';
     $("#sScript").innerHTML = '<span class="muted">等待地址…</span>';
     $("#sVerdict").textContent = "正在诊断…";
     setBadge("#bAddr", "idle", "检测中");
     setBadge("#bFetch", "idle", "检测中");
+    setBadge("#bHealth", "idle", "检测中");
     setBadge("#bScript", "idle", "检测中");
     setBadge("#bVerdict", "idle", "待定");
+    state.health = null;
     logLines = [];
 
     detectLocal().then(function(info){
@@ -346,11 +457,20 @@ button.primary:hover{background:#1765cc}
       renderAddr(info);
 
       if(!state.url) return null;
-      return probeFetch(state.url, 12000);
-    }).then(function(f){
-      if(!f){ $("#sFetch").innerHTML = row("结果", "没有地址，跳过"); $("#sScript").innerHTML = row("结果", "没有地址，跳过"); return; }
+      /* 并行：直接请求 + 健康检查（两者互不影响，谁先到都行） */
+      return Promise.all([probeFetch(state.url, 12000), probeHealth(state.url)]);
+    }).then(function(pair){
+      if(!pair){
+        $("#sFetch").innerHTML = row("结果", "没有地址，跳过");
+        $("#sHealth").innerHTML = row("结果", "没有地址，跳过");
+        $("#sScript").innerHTML = row("结果", "没有地址，跳过");
+        return;
+      }
+      var f = pair[0], h = pair[1];
       state.fetch = f;
+      state.health = h;
       renderFetch(f);
+      renderHealth(h);
       return probeScript(state.url, state.timeoutMs);
     }).then(function(s){
       if(!s) return;
@@ -374,10 +494,14 @@ button.primary:hover{background:#1765cc}
     state.local = { source: "手动输入" };
     renderAddr(state.local);
     $("#sFetch").innerHTML = '<span class="muted">请求中…</span>';
+    $("#sHealth").innerHTML = '<span class="muted">请求中…</span>';
     $("#sScript").innerHTML = '<span class="muted">等待…</span>';
+    setBadge("#bHealth", "idle", "检测中");
+    state.health = null;
     logLines = [];
-    probeFetch(u, 12000).then(function(f){
-      state.fetch = f; renderFetch(f);
+    Promise.all([probeFetch(u, 12000), probeHealth(u)]).then(function(pair){
+      state.fetch = pair[0]; state.health = pair[1];
+      renderFetch(pair[0]); renderHealth(pair[1]);
       return probeScript(u, 8000);
     }).then(function(s){
       state.script = s; renderScript(s); verdict();

@@ -42,7 +42,10 @@ check('单文件版内嵌地址与真源一致（1 处）', singleCount === 1, '
 
 /* 4) 编辑器：Worker 地址输入框的 placeholder 跟随真源 */
 const ph = EDITOR.match(/id="r2Endpoint"[^>]*placeholder="([^"]+)"/);
-check('编辑器 placeholder 与真源同源主机', !!ph && ph[1] === 'https://' + HOST,
+/* 读、写已分成两个 Worker（2026-11-14）：读取走站点 Worker（同源代理 R2），
+ * 写入走 config-manager。placeholder 指的是写入端，因此**不该**等于读取端。 */
+check('编辑器写入口指向独立的编辑端（读取端不支持 PUT，不能混用）',
+  !!ph && /^https:\/\/[a-z0-9.-]+$/.test(ph[1]) && ph[1] !== 'https://' + HOST,
   ph ? ph[1] : '没找到 #r2Endpoint');
 const edUrl = EDITOR.match(/remoteConfig\s*:\s*\{[\s\S]*?url\s*:\s*"([^"]+)"/);
 check('编辑器默认配置模板里的地址与真源一致', !!edUrl && edUrl[1] === URL_FULL,

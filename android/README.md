@@ -6,9 +6,11 @@
 2. **默认手机填报界面，电脑版切换入口已移除**
 3. 补上 Android WebView 缺失的两个能力：导出 PDF、拍照/选照片
 
-配置服务器：`https://config-manager.erliujian.workers.dev/maintenance-report/`
-**当前版本：1.6（versionCode 7）**
+配置服务器：`https://maintenance-report.erliujian.workers.dev/`
+**当前版本：1.7（versionCode 8）**
 
+> 1.7 读取端换成站点 Worker（2026-11-14）：`config.js` 的 `remoteConfig.url` 改为 `https://maintenance-report.erliujian.workers.dev/config.js`——站点 Worker 通过 `run_worker_first` 拦截该路径、从 R2 直出，与页面同源，不再依赖跨域加载。同步失败时状态标签会区分「读取超时（8s）」/「服务器不可达」/「服务器模板结构不完整」/「站点本地副本 · R2 未接通」，鼠标悬停可看实际请求 URL。
+>
 > 1.6 服务器地址成为单一真源（2026-11-14）：地址不再写死在 Java 里，改由 `app/build.gradle` 在构建时从仓库根目录 `config.js` 的 `remoteConfig.url` 解析并注入 `BuildConfig.CONFIG_URL`；同时新增菜单「**服务器地址**」——可在 App 内直接改地址（存 SharedPreferences，优先级高于编译期默认值），**以后换服务器不用重新打包**。`app.js` 也不再自带第二份地址。
 >
 > 1.5 服务器地址更换（2026-11-14）：`4231234.xyz` 域名弃用，配置服务器改为 `https://config-manager.erliujian.workers.dev/maintenance-report/config.js`（Cloudflare Worker，无自有域名依赖）。`MainActivity.CONFIG_URL`、assets 里的 `config.js`/`app.js` 同步更新；**1.4 及以下版本的「☁ 同步模板」会一直超时回落本地模板**，其余功能正常。
@@ -50,6 +52,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 | 1.4 | 5 | 自动草稿 + 项目文件（存/开，可回改）、批量加照片、切换模板清空照片、仿宋字体、标题月份下拉；assets 同步网页版 |
 | 1.5 | 6 | 配置服务器地址更换：config.4231234.xyz → config-manager.erliujian.workers.dev（旧域名废弃）；assets 同步 |
 | 1.6 | 7 | 服务器地址单一真源：构建期从 config.js 注入 BuildConfig.CONFIG_URL；菜单「服务器地址」可在 App 内改地址（免重打包） |
+| 1.7 | 8 | 读取端改为站点 Worker（同源直出 R2）；同步失败提示可区分原因；assets 同步 |
 
 「关于」里的版本号从 `PackageManager` 动态读（`MainActivity.appVersion()`），改 `build.gradle` 后不用再改文案。
 
@@ -98,7 +101,7 @@ v1.1 起，三段补丁**直接写死在 `android/app/src/main/assets/index.html
 ```
 启动 App
   ├─ 立刻用「上次缓存 / assets 内置 config.js」渲染页面（不等网络，不白屏）
-  └─ 后台 GET https://config-manager.erliujian.workers.dev/maintenance-report/config.js?t=<时间戳>
+  └─ 后台 GET https://maintenance-report.erliujian.workers.dev/config.js?t=<时间戳>
        ├─ 成功且内容有效 → 写入 filesDir/config.js → 注入 WebView → 刷新页面
        ├─ 内容与当前一致 → 只更新状态，不刷新（不打断用户填报）
        └─ 失败 → 继续用缓存 / 内置，什么都不打断
@@ -273,18 +276,18 @@ NODE_PATH=<node_modules 路径> node android/.build-helper/verify_mobile_only.js
 
 ---
 
-## 已验证（2026-11-14，v1.6）
+## 已验证（2026-11-14，v1.7）
 
 | 验证项 | 结果 |
 |---|---|
-| `aapt2 dump badging` | `com.crmixc.maintenance`，**versionCode 7 / versionName 1.6**，minSdk 26 / targetSdk 36，标签「维保报告生成器」，启动 Activity `MainActivity` |
+| `aapt2 dump badging` | `com.crmixc.maintenance`，**versionCode 8 / versionName 1.7**，minSdk 26 / targetSdk 36，标签「维保报告生成器」，启动 Activity `MainActivity` |
 | `apksigner verify --verbose` | `Verifies`，**v2 签名 true** |
 | `zipalign -c 4` | OK |
 | APK 内 assets | 9 个文件全部打包；`assets/index.html` 为网页版 + 4 段 Android 补丁，`style.css` / `config.js` / `app.js` / `sw.js` 与网页版逐字一致 |
 | **补丁确实进 APK** | `unzip -p APK assets/index.html` 能查到 `wb-android-mobile` / `-pre` / `-post` 三段标记与 `setMode` 劫持代码 |
-| APK 体积 | **793963 B / 775 KB**，零第三方依赖；SHA256 `0c903113d9d572e6f6eea1b637e9dde46af3e793b0858f60156262ea70148f4b` |
+| APK 体积 | **794643 B / 776 KB**，零第三方依赖；SHA256 `c72b956260138bf7a7a0435be4b5b0c3c52a7b34767ac25c08396cc164ead8de` |
 | dex | 含 `MOBILE_MARK`、`injectMobileOnly`、`appVersion` |
-| 远程配置可达性 | `https://config-manager.erliujian.workers.dev/maintenance-report/config.js` → HTTP 200 / `text/javascript` |
+| 远程配置可达性 | `https://maintenance-report.erliujian.workers.dev/config.js` → HTTP 200 / `text/javascript` |
 | 配置热更新 | jsdom 模拟服务器新增 `testDevice` 模板 + 模拟 `shouldInterceptRequest` 注入 → 新增下拉项、检查项、编号、标题前缀、材料全部渲染正确，**13 项检查全过** |
 | 配置缺失兜底 | 拿掉 `config.js` 后 `app.js` 的 `CFG` 兜底生效，无 JS 报错、不白屏 |
 | 手机版补丁 | `.build-helper/verify_mobile_only.js` → **43 项全过**：网页版对照组默认 `pc`、assets 固化版与运行时兜底版均默认 `mobile`、切换入口隐藏、`setMode('pc')` 被劫持、渲染 `.mform` 无 `.page`、幂等、版本规则 |
@@ -317,7 +320,7 @@ NODE_PATH=<node_modules 路径> node android/.build-helper/verify_mobile_only.js
 - **不是原生重写 UI**。A4 排版、打印分页、预览缩放靠网页 CSS，所以用 WebView 壳。若要做纯原生界面，得重做整套排版，功能不可能保持一致。
 - **主文档拦截不可靠**。`shouldInterceptRequest` 能拦 `config.js` 等子资源，但 `file:///android_asset/index.html` 的导航请求在部分 WebView 版本上不走它。所有依赖主文档 HTML 改写的逻辑都必须固化进 assets，别再写成运行时注入。
 - **电脑版是「入口移除」不是「代码删除」**。`renderPC()` 仍在 `app.js` 里，但 Android 版没有任何路径能走到它（模式恒为 `mobile`）。网页版共用代码不用分叉。
-- **模板是远程 JS，会在 App 里执行**。服务器域名必须自己可控、必须 HTTPS。当前地址 `config-manager.erliujian.workers.dev`（Cloudflare Worker，不属于自有域名，只要 Worker 还在就有效）。
+- **模板是远程 JS，会在 App 里执行**。服务器域名必须自己可控、必须 HTTPS。当前地址 `maintenance-report.erliujian.workers.dev/config.js`（站点 Worker 从 R2 直出，2026-11-14 起；编辑端另有 `config-manager.erliujian.workers.dev`）。
 - **草稿只在本机浏览器存储**，换设备不同步；照片多时建议尽快导出 PDF。
 - **打印分页**依赖系统打印服务的 WebView 实现，不同厂商 ROM 效果可能略有差异；导出前用「预览」确认。
 - **拍照**在 Android 9 及以下会申请 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=28`）；Android 10+ 走分区存储，无需权限。

@@ -18,7 +18,10 @@ const CFG = read('config.js');
 const APP = read('app.js');
 const SINGLE = read('维保报告生成器-单文件版.html');
 
-const SERVER_HOST = 'config-manager.erliujian.workers.dev';
+/* 不再在这里维护一份服务器地址：从 config.js 里解析，改地址只改 config.js 一处 */
+const _urlMatch = CFG.match(/remoteConfig\s*:\s*\{[\s\S]*?url\s*:\s*"([^"]+)"/);
+if (!_urlMatch) { console.error('config.js 里找不到 remoteConfig.url'); process.exit(1); }
+const SERVER_HOST = _urlMatch[1].replace(/^https?:\/\//, "").split("/")[0];
 let pass = 0, fail = 0;
 function check(name, ok, detail) {
   if (ok) { pass++; console.log('  PASS  ' + name); }

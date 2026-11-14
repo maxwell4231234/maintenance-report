@@ -1303,11 +1303,10 @@ function applyProjectData(d){
  * 只取 window.SYSTEMS，结束后把 window.APP_CONFIG 原样恢复，因此 logo
  * （单文件版是 base64）、默认值、存储键都不会被服务器改掉。
  * ========================================================================== */
-const REMOTE_CFG = CFG.remoteConfig || {
-  enabled: true,
-  url: "https://config-manager.erliujian.workers.dev/maintenance-report/config.js",
-  timeoutMs: 8000
-};
+/* 服务器地址的唯一真源是 config.js 的 APP_CONFIG.remoteConfig.url。
+ * 这里**不再写第二份地址**：缺配置就禁用同步并提示，避免两处不一致
+ * （历史上同一地址散落在 6 个文件里，换域名时漏改一处就会静默失效）。 */
+const REMOTE_CFG = CFG.remoteConfig || { enabled: false, url: "", timeoutMs: 8000 };
 const syncBtn = document.getElementById("btnSyncRemote");
 const syncStatus = document.getElementById("syncStatus");
 
@@ -1330,6 +1329,7 @@ function isValidSystems(s){
 function syncRemoteConfig(){
   if(syncBtn && syncBtn.disabled) return;                 /* 防止重复点击 */
   if(!REMOTE_CFG.enabled){ setSyncStatus("远程同步已在 config.js 中关闭", "warn"); return; }
+  if(!REMOTE_CFG.url){ setSyncStatus("config.js 未配置 remoteConfig.url", "warn"); return; }
 
   const localApp = window.APP_CONFIG;                     /* 本地外观配置，结束后恢复 */
   const script = document.createElement("script");

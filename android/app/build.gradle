@@ -2,6 +2,25 @@ plugins {
     id 'com.android.application'
 }
 
+/* ---------------------------------------------------------------------------
+ * 配置服务器地址：唯一真源是仓库根目录 config.js 的 APP_CONFIG.remoteConfig.url
+ *
+ * 构建期在这里解析它，注入 BuildConfig.CONFIG_URL，Java 侧不再手写地址。
+ * 换服务器 = 只改 config.js 一处（网页版、单文件版、App 全部跟随），
+ * 重新打包即可；已装机的 App 还能在菜单中选择「服务器地址」直接改，不用重装。
+ * ------------------------------------------------------------------------- */
+def remoteConfigUrl = null
+def rootConfigJs = file('../../config.js')
+if (rootConfigJs.exists()) {
+    def m = (rootConfigJs.text =~ /remoteConfig\s*:\s*\{[\s\S]*?url\s*:\s*"([^"]+)"/)
+    if (m.find()) remoteConfigUrl = m.group(1)
+}
+if (!remoteConfigUrl) {
+    throw new GradleException("无法从 ${rootConfigJs} 解析 remoteConfig.url；" +
+            '请确认 config.js 里有 remoteConfig: { url: "https://..." }')
+}
+logger.lifecycle("配置服务器地址（解析自 config.js）：${remoteConfigUrl}")
+
 android {
     namespace 'com.crmixc.maintenance'
     compileSdk 36
@@ -11,9 +30,17 @@ android {
         minSdk 26
         targetSdk 36
         // 版本规则：每次修改 versionName +0.1、versionCode +1（用户约定，见项目 MEMORY.md）
-        // 历史：1.0 首版 → 1.1 固化手机版 + 去掉电脑版入口 → 1.2 新增 config.js 可视化编辑器 → 1.3 界面调整（状态栏不重叠 / 去存草稿 / 同步按钮在预览前 / 模板状态在导出下 / 同步网页版资产）→ 1.4 可回改（自动草稿 + 项目文件存/开）、批量加照片、仿宋字体、封面月份下拉 → 1.5 配置服务器地址更换（config.4231234.xyz → config-manager.erliujian.workers.dev）
-        versionCode 6
-        versionName "1.5"
+        // 历史：1.0 首版 → 1.1 固化手机版 + 去掉电脑版入口 → 1.2 新增 config.js 可视化编辑器 → 1.3 界面调整（状态栏不重叠 / 去存草稿 / 同步按钮在预览前 / 模板状态在导出下 / 同步网页版资产）→ 1.4 可回改（自动草稿 + 项目文件存/开）、批量加照片、仿宋字体、封面月份下拉 → 1.5 配置服务器地址更换（config.4231234.xyz → config-manager.erliujian.workers.dev）→ 1.6 服务器地址改为编译期从 config.js 注入 + App 内可改地址
+        versionCode 7
+        versionName "1.6"
+
+        // 服务器地址由上面的脚本从 config.js 解析，Java 里用 BuildConfig.CONFIG_URL
+        buildConfigField "String", "CONFIG_URL", "\"${remoteConfigUrl}\""
+    }
+
+    buildFeatures {
+        // AGP 8+ 默认关闭 BuildConfig，这里显式打开
+        buildConfig true
     }
 
     buildTypes {

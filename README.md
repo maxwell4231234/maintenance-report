@@ -154,6 +154,7 @@ R2 配置项（存在浏览器 localStorage）：
 | `verify_r2_storage.js` | 62 | 存储抽屉、地址规范化、令牌落盘策略、R2 导入、R2 写入的 PUT 头与正文、失败诊断（空响应 / HTML 拦截页 / 非 2xx / CORS 分别可辨）、本地下载 |
 | `verify_worker.js` | 28 | Worker 预检、读取、鉴权、内容校验、健康检查、来源白名单 |
 | `verify_remote_sync.js` | 45 | 网页版远程模板同步：成功同步、SYSTEMS 原地替换、数据保留、APP_CONFIG 保护、5 类兜底、单文件版 |
+| `verify_single_url.js` | 16 | 服务器地址是否只有一处真源：`app.js` / Java / 单文件版 / 编辑器 / Gradle 解析全部对齐 `config.js` |
 
 运行：`NODE_PATH=<jsdom 的 node_modules 路径> node verify_r2_storage.js`（Worker 脚本用 `node verify_worker.js`；远程同步用 `node verify_remote_sync.js`）
 
@@ -205,6 +206,19 @@ remoteConfig: {
 ```
 
 这三个字段在 `config-editor.html` 的「全局设置」里也能直接编辑。
+
+> **`remoteConfig.url` 是全项目唯一的服务器地址。**
+> 网页版、单文件离线版、Android APK 全部跟随它 —— APK 里的地址由 `app/build.gradle`
+> 在**构建时从本文件解析**并注入 `BuildConfig.CONFIG_URL`，Java 代码里不再手写；
+> `app.js`、`verify_remote_sync.js`、assets 拷贝也都不再各存一份。
+>
+> 换服务器 = **只改这一行**，然后：
+> 1. `python3 build_single.py`（单文件版）
+> 2. `cp config.js app.js android/app/src/main/assets/`（APK 内的兜底配置）
+> 3. 重新打包 APK
+>
+> 已装机的 App 还有一条逃生通道：菜单「服务器地址」可临时改（存手机本地，优先级高于编译期默认值），
+> **不用重新打包**。`node verify_single_url.js` 会检查「地址是否只有一处真源」。
 
 > 安全提示：远程 `config.js` 会被当作 JS 执行，**只填你自己可控的服务器地址**。
 

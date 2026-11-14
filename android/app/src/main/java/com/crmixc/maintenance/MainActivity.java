@@ -65,7 +65,28 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
 
-    private static final String CONFIG_URL = "https://config-manager.erliujian.workers.dev/maintenance-report/config.js";
+    /**
+     * 配置服务器地址。
+     *
+     * 唯一真源是仓库根目录 config.js 的 APP_CONFIG.remoteConfig.url —— 构建时由
+     * app/build.gradle 解析并注入 BuildConfig.CONFIG_URL，这里不再手写地址。
+     * 已装机的 App 若遇到域名变更，可在菜单「服务器地址」里直接改（存 SharedPreferences，
+     * 优先级高于编译期默认值），不用重新打包。
+     */
+    private static final String DEFAULT_CONFIG_URL = BuildConfig.CONFIG_URL;
+    private static final String PREF_NAME = "wb_app";
+    private static final String PREF_CONFIG_URL = "config_url";
+
+    /** 编译期默认值 or 用户在 App 内改过的值 */
+    private String configUrl() {
+        String v = getSharedPreferences(PREF_NAME, MODE_PRIVATE).getString(PREF_CONFIG_URL, "");
+        if (v != null && v.startsWith("https://") && v.indexOf('.') > 8) return v;
+        return DEFAULT_CONFIG_URL;
+    }
+
+    private boolean isCustomConfigUrl() {
+        return !configUrl().equals(DEFAULT_CONFIG_URL);
+    }
     private static final String ASSET_BASE = "file:///android_asset/";
     private static final String PAGE_URL = ASSET_BASE + "index.html";
     private static final String CONFIG_LOCAL_URL = ASSET_BASE + "config.js";
@@ -483,7 +504,7 @@ public class MainActivity extends Activity {
             String error = null;
             HttpURLConnection conn = null;
             try {
-                URL url = new URL(CONFIG_URL + "?t=" + System.currentTimeMillis());
+                URL url = new URL(configUrl() + "?t=" + System.currentTimeMillis());
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setConnectTimeout(10000);
                 conn.setReadTimeout(15000);
@@ -624,7 +645,8 @@ public class MainActivity extends Activity {
         menu.add(0, 1, 0, "同步模板").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
         menu.add(0, 2, 1, "刷新页面");
         menu.add(0, 3, 2, "配置来源");
-        menu.add(0, 4, 3, "关于");
+        menu.add(0, 5, 3, "服务器地址");
+        menu.add(0, 4, 4, "关于");
         return true;
     }
 
@@ -640,6 +662,9 @@ public class MainActivity extends Activity {
             case 3:
                 showConfigInfo();
                 return true;
+            case 5:
+                showConfigUrlDialog();
+                return true;
             case 4:
                 showAbout();
                 return true;
@@ -648,12 +673,58 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * 换服务器地址（不用重装 App）。
+     * 地址存 SharedPreferences，空值 = 回到编译期默认值。
+     */
+    private void showConfigUrlDialog() {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setText(configUrl());
+        input.setSingleLine(true);
+        input.setHint("https://.../config.js");
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        input.setPadding(pad, pad, pad, pad);
+
+        new AlertDialog.Builder(this)
+                .setTitle("服务器地址")
+                .setMessage("编译期默认值（来自 config.js）：\n" + DEFAULT_CONFIG_URL
+                        + "\n\n改成别的地址后立即生效并开始同步；清空并保存 = 恢复默认。")
+                .setView(input)
+                .setPositiveButton("保存并同步", (d, w) -> {
+                    String v = input.getText().toString().trim();
+                    if (v.isEmpty()) {
+                        getSharedPreferences(PREF_NAME, MODE_PRIVATE).edit()
+                                .remove(PREF_CONFIG_URL).apply();
+                        toast("已恢复默认地址");
+                    } else if (!v.startsWith("https://")) {
+                        toast("只接受 https:// 开头的地址");
+                        return;
+                    } else {
+                        getSharedPreferences(PREF_NAME, MODE_PRIVATE).edit()
+                                .putString(PREF_CONFIG_URL, v).apply();
+                        toast("地址已保存，开始同步…");
+                    }
+                    fetchConfig(true);
+                })
+                .setNeutralButton("恢复默认", (d, w) -> {
+                    getSharedPreferences(PREF_NAME, MODE_PRIVATE).edit()
+                            .remove(PREF_CONFIG_URL).apply();
+                    toast("已恢复默认地址");
+                    fetchConfig(true);
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     private void showConfigInfo() {
-        String msg = "服务器地址\n" + CONFIG_URL + "\n\n"
+        String msg = "服务器地址\n" + configUrl()
+                + (isCustomConfigUrl() ? "\n（App 内自定义，默认值 " + DEFAULT_CONFIG_URL + "）" : "\n（来自 config.js，编译期注入）")
+                + "\n\n"
                 + "当前生效：" + configSource + "\n"
                 + "本地缓存：" + cacheFile().getAbsolutePath() + "\n\n"
                 + "启动时自动拉取；改完服务器上的 config.js 后，点「同步模板」或重启 App 生效。\n"
-                + "断网时回退到上次缓存，首次启动且无网时使用内置模板。";
+                + "断网时回退到上次缓存，首次启动且无网时使用内置模板。\n\n"
+                + "换服务器地址：菜单「服务器地址」，改完立即同步，不用重装 App。";
         new AlertDialog.Builder(this)
                 .setTitle("配置来源")
                 .setMessage(msg)

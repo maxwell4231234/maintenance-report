@@ -7,8 +7,10 @@
 3. 补上 Android WebView 缺失的两个能力：导出 PDF、拍照/选照片
 
 配置服务器：`https://config-manager.erliujian.workers.dev/maintenance-report/`
-**当前版本：1.5（versionCode 6）**
+**当前版本：1.6（versionCode 7）**
 
+> 1.6 服务器地址成为单一真源（2026-11-14）：地址不再写死在 Java 里，改由 `app/build.gradle` 在构建时从仓库根目录 `config.js` 的 `remoteConfig.url` 解析并注入 `BuildConfig.CONFIG_URL`；同时新增菜单「**服务器地址**」——可在 App 内直接改地址（存 SharedPreferences，优先级高于编译期默认值），**以后换服务器不用重新打包**。`app.js` 也不再自带第二份地址。
+>
 > 1.5 服务器地址更换（2026-11-14）：`4231234.xyz` 域名弃用，配置服务器改为 `https://config-manager.erliujian.workers.dev/maintenance-report/config.js`（Cloudflare Worker，无自有域名依赖）。`MainActivity.CONFIG_URL`、assets 里的 `config.js`/`app.js` 同步更新；**1.4 及以下版本的「☁ 同步模板」会一直超时回落本地模板**，其余功能正常。
 >
 > 1.4 可回改 + 填报体验（2026-11-14）：① **自动草稿**——任何输入/换页/换照片后 0.7 秒自动存入 localStorage，关掉 App 再打开内容还在（不再依赖手动「存草稿」按钮）；② **项目文件**——「📦 存项目」把整份报告（文字 + 照片 base64）保存到手机「下载」目录，文件名 `维保报告_电梯_10月.json`；「📂 打开项目」选回该文件即完整恢复，改完再导一次 PDF，不必重填；③ **批量加照片**——「＋ 六宫格」「＋ 单张」支持一次多选（6/9/12 张自动分页）；④ 切换设备系统或保养类别会清空上一份报告的照片（有照片时二次确认）；⑤ 字体统一**仿宋**；⑥ 封面与记录表标题增加**月份下拉**，显示为「电梯维保检查记录表(10月)」。
@@ -47,6 +49,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 | 1.3 | 4 | 界面调整：状态栏不重叠、去存草稿按钮、同步按钮在预览前、模板状态在导出下；同步网页版资产进 assets |
 | 1.4 | 5 | 自动草稿 + 项目文件（存/开，可回改）、批量加照片、切换模板清空照片、仿宋字体、标题月份下拉；assets 同步网页版 |
 | 1.5 | 6 | 配置服务器地址更换：config.4231234.xyz → config-manager.erliujian.workers.dev（旧域名废弃）；assets 同步 |
+| 1.6 | 7 | 服务器地址单一真源：构建期从 config.js 注入 BuildConfig.CONFIG_URL；菜单「服务器地址」可在 App 内改地址（免重打包） |
 
 「关于」里的版本号从 `PackageManager` 动态读（`MainActivity.appVersion()`），改 `build.gradle` 后不用再改文案。
 
@@ -123,13 +126,20 @@ App 只允许 HTTPS（`network_security_config.xml` 禁明文）。
 
 ### 换服务器地址
 
-改 `MainActivity.java` 顶部常量：
+地址只有一个真源：**仓库根目录 `config.js` 的 `APP_CONFIG.remoteConfig.url`**。
+Java 里不再写地址 —— `app/build.gradle` 构建时用正则从 `config.js` 抽出并注入
+`BuildConfig.CONFIG_URL`（构建日志会打印「配置服务器地址（解析自 config.js）：…」，
+抽不到就直接 `GradleException` 失败，不会静默用旧地址）。
 
-```java
-private static final String CONFIG_URL = "https://你的域名/路径/config.js";
-```
+两种情况：
 
-重新构建即可。
+| 场景 | 做法 |
+|---|---|
+| 还能重新打包 | 改 `config.js` 一行 → `cp config.js app.js app/src/main/assets/` → 重新构建 |
+| 手机上的 App 不想重装 | App 内菜单 **「服务器地址」** → 粘贴新地址 → 保存并同步（存 `wb_app` / `config_url`，优先级高于编译期默认值；清空保存即恢复默认） |
+
+`node verify_single_url.js`（仓库根目录，16 项）会检查地址是否仍然只有一处真源：
+`app.js` 无硬编码、Java 无硬编码、单文件版与编辑器与真源一致、Gradle 正则可命中。
 
 ---
 
@@ -263,16 +273,16 @@ NODE_PATH=<node_modules 路径> node android/.build-helper/verify_mobile_only.js
 
 ---
 
-## 已验证（2026-11-14，v1.5）
+## 已验证（2026-11-14，v1.6）
 
 | 验证项 | 结果 |
 |---|---|
-| `aapt2 dump badging` | `com.crmixc.maintenance`，**versionCode 6 / versionName 1.5**，minSdk 26 / targetSdk 36，标签「维保报告生成器」，启动 Activity `MainActivity` |
+| `aapt2 dump badging` | `com.crmixc.maintenance`，**versionCode 7 / versionName 1.6**，minSdk 26 / targetSdk 36，标签「维保报告生成器」，启动 Activity `MainActivity` |
 | `apksigner verify --verbose` | `Verifies`，**v2 签名 true** |
 | `zipalign -c 4` | OK |
 | APK 内 assets | 9 个文件全部打包；`assets/index.html` 为网页版 + 4 段 Android 补丁，`style.css` / `config.js` / `app.js` / `sw.js` 与网页版逐字一致 |
 | **补丁确实进 APK** | `unzip -p APK assets/index.html` 能查到 `wb-android-mobile` / `-pre` / `-post` 三段标记与 `setMode` 劫持代码 |
-| APK 体积 | **792607 B / 774 KB**，零第三方依赖；SHA256 `05edb9f42cd160f8b5da1f63ec3b046e448161e293b0dc34192193ac911b5c49` |
+| APK 体积 | **793963 B / 775 KB**，零第三方依赖；SHA256 `0c903113d9d572e6f6eea1b637e9dde46af3e793b0858f60156262ea70148f4b` |
 | dex | 含 `MOBILE_MARK`、`injectMobileOnly`、`appVersion` |
 | 远程配置可达性 | `https://config-manager.erliujian.workers.dev/maintenance-report/config.js` → HTTP 200 / `text/javascript` |
 | 配置热更新 | jsdom 模拟服务器新增 `testDevice` 模板 + 模拟 `shouldInterceptRequest` 注入 → 新增下拉项、检查项、编号、标题前缀、材料全部渲染正确，**13 项检查全过** |

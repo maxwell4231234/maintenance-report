@@ -10,6 +10,10 @@ __pycache__/
 .verify-build-*/
 .Trash-0/
 
+# 配置保存接口自动留的备份（save-config.php 生成，别提交）
+config/*.bak
+config/*.bak-*
+
 # Android / Gradle 构建产物（源码在 android/app/src，产物由 gradle 生成）
 android/.gradle/
 android/build/

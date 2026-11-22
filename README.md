@@ -3,7 +3,7 @@
 工程运维维保报告填写与 A4 PDF 导出工具。纯前端（HTML + CSS + JS），无框架、无构建步骤；
 配置是一份 JSON，模板改了不用改代码。
 
-- 线上地址：`https://maintenance-report.4231234.xyz`
+- 线上地址：`https://4231234.xyz/maintenance-report`
 - 配置文件：`/config/config.json`
 - Android：同目录 `android/`，WebView 壳，读同一份服务器配置
 
@@ -145,7 +145,7 @@ vi /var/www/maintenance-report/server/auth.php   # 改 const PASSWORD 那一行
 chown -R www-data:www-data /var/www/maintenance-report/config
 
 # 3) 自检
-curl https://maintenance-report.4231234.xyz/server/auth.php
+curl https://4231234.xyz/maintenance-report/server/auth.php
 # 期望 {"ok":true,"authed":false,"passwordDefault":false,...}
 ```
 
@@ -205,12 +205,13 @@ LD_PRELOAD=$PWD/.build-helper/notime.so gradle :app:assembleRelease
 ```
 
 - 界面固定为手机填报模式（`assets/index.html` 里固化了补丁），输出仍是 A4 模板。
-- 配置读取 `https://maintenance-report.4231234.xyz/config/config.json`，优先级：
+- 配置读取 `https://4231234.xyz/maintenance-report/config/config.json`，优先级：
   服务器最新版 > 上次缓存（`filesDir/config.json`） > `assets/config/config.json`。
 - WebView 里 `fetch('config/config.json')` 若被 file:// 拦掉，自动走 `AndroidBridge.getConfig()` 兜底。
 - 菜单：同步模板 / 刷新页面 / 配置来源 / 服务器地址（可改域名，免重打包）/ 关于。
-- 换域名：`gradle assembleRelease -PconfigUrl=https://新域名/config/config.json`，
-  或直接在 App 菜单「服务器地址」里改。
+- 换域名 / 换路径：`gradle assembleRelease -PconfigUrl=https://新域名/路径/config/config.json`，
+  或直接在 App 菜单「服务器地址」里改（已装机的不用重打包）。默认值写在 `android/app/build.gradle`
+  顶部 `findProperty('configUrl') ?: '…'` 那一行。
 - 改完网页版源文件要同步进 assets：`cp app.js style.css logo.jpg index.html android/app/src/main/assets/`
   （注意 `assets/index.html` 有 Android 专用补丁，**不能**直接用网页版覆盖，参考现有文件里的
   `wb-android-mobile` 标记），`config/config.json` 同理复制到 `assets/config/`。

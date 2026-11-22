@@ -6,8 +6,7 @@
 #   → 服务器解包到 stage 目录 → 原子切换 → 权限修正 → 线上验证
 #
 # 用法:
-#   ./deploy.sh                  # 部署（保留服务器上的 config/config.json）
-#   ./deploy.sh --with-config    # 连 config/config.json 一起覆盖（本地为准）
+#   ./deploy.sh                  # 部署（config/config.json 不上传，服务器那份保持不动）
 #   ./deploy.sh --no-verify      # 跳过 HTTP 验证
 #   ./deploy.sh -h | --help
 #
@@ -23,13 +22,11 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTANCE_ID="${ECS_INSTANCE_ID:-i-2vc1t6912n5c1qdqt6o9}"
 REGION="${ECS_REGION:-cn-chengdu}"
 REMOTE_DIR="${REMOTE_DIR:-/home/maintenance-report}"
-VERIFY_URL="${VERIFY_URL:-https://maintenance-report.4231234.xyz/}"
+VERIFY_URL="${VERIFY_URL:-https://4231234.xyz/maintenance-report/}"
 
-KEEP_CONFIG=1
 VERIFY=1
 for arg in "$@"; do
   case "$arg" in
-    --with-config) KEEP_CONFIG=0 ;;
     --no-verify)   VERIFY=0 ;;
     -h|--help)     sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "未知参数: $arg（用 --help 查看用法）" >&2; exit 2 ;;
@@ -37,8 +34,10 @@ for arg in "$@"; do
 done
 
 # 排除清单：Android 工程、版本库、agent 记忆、构建/临时产物
+# config/config.json 一律不上传：线上配置由配置编辑器维护，部署不覆盖
 EXCLUDES=(
   "./android" "./.git" "./.workbuddy" "./deploy.sh"
+  "./config/config.json" "./config/config.json.bak"
   "./__pycache__" "./.DS_Store" "./.idea" "./.gradle"
   "./.verify-build-*" "./.Trash-0"
   "*/.DS_Store" "*.pyc" "*.iml"
@@ -49,6 +48,9 @@ die() { printf '\033[31m[deploy] 失败:\033[0m %s\n' "$*" >&2; exit 1; }
 
 command -v workbench >/dev/null || die "找不到 workbench 命令（PATH 里加 ~/.local/bin）"
 [ -f "$PROJECT_DIR/index.html" ] || die "$PROJECT_DIR 看起来不是项目根目录（缺 index.html）"
+
+# 记录线上 config.json 指纹，用于部署后校验「没被覆盖」
+CONFIG_MD5_BEFORE="$(curl -s --max-time 15 "${VERIFY_URL}config/config.json" 2>/dev/null | md5sum | cut -d' ' -f1)"
 
 # ---------- 1. 本地打包 ----------
 WORK="$(mktemp -d)"
@@ -65,14 +67,14 @@ tar -cf - -C "$PROJECT_DIR" "${EXCLUDES[@]/#/--exclude=}" . 2>/dev/null | tar -x
 TARBALL="$WORK/maintenance-report-deploy.tar.gz"
 tar -czf "$TARBALL" -C "$STAGE" . || die "压缩失败"
 PKG_SIZE="$(du -h "$TARBALL" | cut -f1)"
-log "打包完成 ($PKG_SIZE)，已排除 android/.git/.workbuddy"
+log "打包完成 ($PKG_SIZE)，已排除 android/.git/.workbuddy/config.json"
 
 # ---------- 3. 远端执行脚本 ----------
 REMOTE_SH="$WORK/remote-deploy.sh"
 cat > "$REMOTE_SH" <<'EOS'
 #!/usr/bin/env bash
 set -euo pipefail
-TARBALL="$1"; TARGET="$2"; KEEP_CONFIG="$3"
+TARBALL="$1"; TARGET="$2"; KEEP_CONFIG="${3:-1}"
 STAGE="$TARGET.stage"; OLD="$TARGET.old"
 
 rm -rf "$STAGE" "$OLD"
@@ -115,7 +117,7 @@ workbench upload -i "$INSTANCE_ID" -r "$REGION" -f "$REMOTE_SH" "$REMOTE_CMD" >/
 # ---------- 4. 远端解包与切换 ----------
 log "远端执行部署 ..."
 workbench exec -i "$INSTANCE_ID" -r "$REGION" --timeout 180 \
-  -c "bash $REMOTE_CMD $REMOTE_TAR $REMOTE_DIR $KEEP_CONFIG; rm -f $REMOTE_CMD" || die "远端部署失败"
+  -c "bash $REMOTE_CMD $REMOTE_TAR $REMOTE_DIR 1; rm -f $REMOTE_CMD" || die "远端部署失败"
 
 # ---------- 5. 验证 ----------
 if [ "$VERIFY" = "1" ]; then
@@ -128,6 +130,13 @@ if [ "$VERIFY" = "1" ]; then
   printf ' | auth.php '
   curl -s --max-time 15 "${VERIFY_URL}server/auth.php" | head -c 120
   echo
+
+  CONFIG_MD5_AFTER="$(curl -s --max-time 15 "${VERIFY_URL}config/config.json" 2>/dev/null | md5sum | cut -d' ' -f1)"
+  if [ "$CONFIG_MD5_BEFORE" = "$CONFIG_MD5_AFTER" ]; then
+    log "config.json 未被改动 ✓ (md5 ${CONFIG_MD5_AFTER:0:12}…)"
+  else
+    log "警告: config.json 变了！before=${CONFIG_MD5_BEFORE:0:12}… after=${CONFIG_MD5_AFTER:0:12}…"
+  fi
 fi
 
 log "部署完成 ★"

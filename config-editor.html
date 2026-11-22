@@ -81,9 +81,38 @@ textarea{resize:vertical;line-height:1.6;}
   .wrap{grid-template-columns:1fr;}
   .row>label{width:100%;padding-top:0;}
 }
+
+/* 进入密码 */
+#gate{position:fixed;inset:0;z-index:9999;background:#f4f5f7;
+  display:flex;align-items:center;justify-content:center;padding:20px;}
+#gate.hide{display:none;}
+#gate .card{background:#fff;border:1px solid #e2e5e9;border-radius:12px;
+  box-shadow:0 12px 34px rgba(15,23,42,.10);padding:30px 28px 24px;width:min(94vw,380px);}
+#gate h2{margin:0 0 6px;font-size:19px;font-weight:700;}
+#gate .sub{margin:0 0 18px;font-size:13px;color:#6b7280;line-height:1.6;}
+#gate input{width:100%;box-sizing:border-box;padding:11px 13px;font-size:15px;font-family:inherit;
+  border:1px solid #d5d9de;border-radius:7px;outline:none;}
+#gate input:focus{border-color:#f08300;box-shadow:0 0 0 3px rgba(240,131,0,.13);}
+#gate button{width:100%;margin-top:14px;padding:11px;font-size:15px;font-family:inherit;
+  border:0;border-radius:7px;background:#f08300;color:#fff;cursor:pointer;font-weight:600;}
+#gate button:disabled{opacity:.6;cursor:default;}
+#gate .err{margin-top:12px;font-size:13px;color:#c0392b;min-height:18px;line-height:1.5;}
+#gate .foot{margin:16px 0 0;font-size:12px;color:#9aa1a9;line-height:1.6;}
 </style>
 </head>
 <body>
+
+<!-- 进入密码：验证通过前整个编辑器都被挡住 -->
+<div id="gate">
+  <div class="card">
+    <h2>⚙ 配置编辑器</h2>
+    <p class="sub" id="gateSub">请输入进入密码</p>
+    <input type="password" id="gatePw" autocomplete="current-password" placeholder="密码" autofocus>
+    <button id="gateBtn">进入</button>
+    <div class="err" id="gateErr"></div>
+    <p class="foot" id="gateFoot"></p>
+  </div>
+</div>
 
 <div class="top">
   <h1>⚙ 配置编辑器</h1>
@@ -94,6 +123,7 @@ textarea{resize:vertical;line-height:1.6;}
   <button id="btnDownload" title="下载 config.json，手工上传到站点 /config/ 目录">⬇ 下载</button>
   <button id="btnCopy">📋 复制</button>
   <button id="btnSave" class="primary" title="直接写回服务器（需部署 server/save-config.php）">💾 保存到服务器</button>
+  <button id="btnLogout" style="display:none" title="退出登录，下次进入要重新输密码">退出</button>
   <a href="index.html">← 返回填报页</a>
 </div>
 
@@ -175,7 +205,8 @@ textarea{resize:vertical;line-height:1.6;}
     </div>
 
     <div class="hint">
-      保存方式二选一：<b>保存到服务器</b>（站点需部署 <span class="kbd">server/save-config.php</span>，首次会问令牌）或
+      保存方式二选一：<b>保存到服务器</b>（站点部署了 <span class="kbd">server/save-config.php</span> 才可用；
+      进入本页时输一次密码，之后保存直接写，不再问密码）或
       <b>下载 config.json</b> 后用 SFTP / 宝塔面板覆盖 <span class="kbd">/config/config.json</span>。
       改完回填报页刷新即生效。
     </div>
@@ -194,9 +225,15 @@ textarea{resize:vertical;line-height:1.6;}
 const CONFIG_PATH = "config/config.json";
 /* 可选保存接口：部署了 server/save-config.php 才会启用「保存到服务器」 */
 const SAVE_ENDPOINT = "server/save-config.php";
+/* 可选登录接口：部署了 server/auth.php 就先校验密码，登录后保存不再问密码 */
+const AUTH_ENDPOINT = "server/auth.php";
+/* 没有 PHP（auth.php 不存在）时的本地口令 —— 只能挡住随手打开的人，防不住懂技术的人。
+ * 要真正的保护，请部署 server/auth.php。改这里等于改本地口令。 */
+const LOCAL_PASSWORD = "wb-admin";
 const DRAFT_KEY = "wb_config_editor_v2";
-const TOKEN_KEY = "wb_config_editor_token";
-let saveEndpoint = { ok: false, writable: false, checked: false };
+let saveEndpoint = { ok: false, writable: false, authed: false, checked: false };
+let authMode = "local";       // "server" | "local"
+let gateInfo = {};
 
 /* 空配置模板：服务器上没有 config.json 时的起点 */
 const EMPTY = {
@@ -525,15 +562,20 @@ function applyLoaded(data, from) {
   status("已加载（" + from + "）· " + Object.keys(cfg.systems).length + " 个系统", "ok");
 }
 
-/* 探测保存接口是否存在、目录是否可写（决定「保存到服务器」可不可用） */
+/* 探测保存接口是否存在、目录是否可写、当前是否已登录 */
 async function probeSaveEndpoint() {
   try {
     const res = await fetch(SAVE_ENDPOINT + "?probe=1&_t=" + Date.now(), { cache: "no-store" });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
-    saveEndpoint = { ok: !!data.ok, writable: !!data.writable, checked: true };
+    saveEndpoint = {
+      ok: !!data.ok,
+      writable: !!data.writable,
+      authed: !!data.authed,
+      checked: true
+    };
   } catch (e) {
-    saveEndpoint = { ok: false, writable: false, checked: true, error: e.message };
+    saveEndpoint = { ok: false, writable: false, authed: false, checked: true, error: e.message };
   }
   const btn = $("btnSave");
   if (!saveEndpoint.ok) {
@@ -544,6 +586,9 @@ async function probeSaveEndpoint() {
     btn.title = "服务器 config 目录不可写，点击会改为下载 config.json";
   } else {
     btn.textContent = "💾 保存到服务器";
+    btn.title = authMode === "server"
+      ? "直接写回服务器（已登录，不用再输密码）"
+      : "直接写回服务器（当前为本地口令模式）";
   }
   return saveEndpoint;
 }
@@ -561,10 +606,11 @@ async function saveToServer() {
     return;
   }
 
-  const token = prompt("保存令牌（server/save-config.php 里的 TOKEN）",
-    localStorage.getItem(TOKEN_KEY) || "");
-  if (token === null) return;
-  localStorage.setItem(TOKEN_KEY, token);
+  /* 登录已过期（页面开了很久 / session 被清）：提示重新登录 */
+  if (authMode === "server" && !saveEndpoint.authed) {
+    if (confirm("登录已过期，需要重新输入密码才能保存。\n\n现在刷新页面重新登录？")) location.reload();
+    return;
+  }
 
   $("btnSave").disabled = true;
   status("正在保存到服务器…", "busy");
@@ -572,7 +618,7 @@ async function saveToServer() {
   try {
     const res = await fetch(SAVE_ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Editor-Token": token },
+      headers: { "Content-Type": "application/json" },
       body: body
     });
     let payload = null;
@@ -585,12 +631,18 @@ async function saveToServer() {
       return;
     }
     let why = (payload && payload.error) || ("HTTP " + res.status);
-    if (res.status === 401) why = "令牌不正确（401）";
+    if (res.status === 401) why = "登录已过期，请刷新页面重新登录";
     else if (res.status === 404) why = "接口不存在（404）";
+    else if (res.status === 503) why = (payload && payload.error) || "服务器拒绝写入";
     else if (res.status === 500) why = "服务器写入失败：" + why;
     status("保存失败：" + why, "warn");
+    if (res.status === 401) {
+      if (confirm("保存失败：" + why + "\n\n现在刷新页面？")) location.reload();
+      return;
+    }
     if (confirm("保存失败：" + why + "\n\n要现在下载 config.json 吗？下载后覆盖站点 /config/config.json 即可。")) download();
   } catch (e) {
+
     status("保存失败：" + e.message, "warn");
     if (confirm("保存失败：" + e.message + "\n\n要现在下载 config.json 吗？")) download();
   } finally {
@@ -682,8 +734,113 @@ window.addEventListener("beforeunload", e => {
   e.returnValue = "";
 });
 
+/* ==========================================================================
+ * 进入密码
+ *   有 server/auth.php：密码在服务端校验，登录后 session 8 小时有效，
+ *   期间「保存到服务器」不再问密码。
+ *   没有 auth.php（纯静态托管）：退化为本地口令比对，只挡得住随手打开的人。
+ * ========================================================================== */
+async function checkAuth() {
+  try {
+    const res = await fetch(AUTH_ENDPOINT + "?check=1&_t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const d = await res.json();
+    if (!d || d.ok !== true) throw new Error("响应异常");
+    return {
+      mode: "server",
+      authed: !!d.authed,
+      passwordDefault: !!d.passwordDefault,
+      passwordEmpty: !!d.passwordEmpty
+    };
+  } catch (e) {
+    return { mode: "local", authed: false, error: e.message };
+  }
+}
+
+function openEditor() {
+  $("gate").classList.add("hide");
+  const lo = $("btnLogout");
+  if (lo) lo.style.display = authMode === "server" ? "" : "none";
+  loadFromServer(true).then(() => { showDraftBanner(); probeSaveEndpoint(); });
+}
+
+async function startGate() {
+  const st = await checkAuth();
+  authMode = st.mode;
+  gateInfo = st;
+  const sub = $("gateSub"), foot = $("gateFoot"), btn = $("gateBtn"), pw = $("gatePw"), err = $("gateErr");
+
+  if (st.mode === "server") {
+    if (st.passwordDefault || st.passwordEmpty) {
+      sub.textContent = "服务器还没设置进入密码";
+      err.textContent = (st.passwordDefault
+          ? "server/auth.php 里的 PASSWORD 还是占位符。"
+          : "server/auth.php 里的 PASSWORD 是空的。") +
+        "先把那一行改成你自己的密码（或跑一次 deploy.sh 自动生成），再刷新本页。";
+      pw.disabled = true;
+      btn.disabled = true;
+      foot.textContent = "PHP 不用重启，改完文件刷新即可。";
+      return;
+    }
+    if (st.authed) { openEditor(); return; }
+    sub.textContent = "这个页面能改网站上的设备模板，请输入进入密码。";
+    foot.textContent = "密码在站点 server/auth.php 里设置；登录一次 8 小时内有效，期间保存不用再输。";
+  } else {
+    sub.textContent = "请输入本地口令";
+    foot.textContent = "未部署 server/auth.php，当前是本地口令模式（口令写在 config-editor.html 的 LOCAL_PASSWORD，默认 wb-admin）。" +
+      "它只能挡住随手点开的人；要真正的保护，请部署 server/auth.php。";
+  }
+  pw.focus();
+}
+
+async function submitGate() {
+  const pwEl = $("gatePw"), btn = $("gateBtn"), err = $("gateErr");
+  const pw = pwEl.value;
+  if (!pw) { err.textContent = "请输入密码"; pwEl.focus(); return; }
+  err.textContent = "";
+  btn.disabled = true;
+  btn.textContent = "验证中…";
+  try {
+    if (authMode === "server") {
+      const res = await fetch(AUTH_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: pw })
+      });
+      let d = null;
+      try { d = await res.json(); } catch (e) { d = null; }
+      if (res.ok && d && d.ok) { openEditor(); return; }
+      err.textContent = (d && d.error) || ("登录失败（HTTP " + res.status + "）");
+      pwEl.select();
+    } else {
+      if (pw === LOCAL_PASSWORD) { openEditor(); return; }
+      err.textContent = "口令不正确";
+      pwEl.select();
+    }
+  } catch (e) {
+    err.textContent = "请求失败：" + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "进入";
+  }
+}
+
+$("gateBtn").onclick = submitGate;
+$("gatePw").addEventListener("keydown", e => { if (e.key === "Enter") submitGate(); });
+$("btnLogout").onclick = async () => {
+  if (!confirm("退出登录？之后要重新输入密码才能进。")) return;
+  try {
+    await fetch(AUTH_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ logout: true })
+    });
+  } catch (e) { /* 忽略：反正要刷新 */ }
+  location.reload();
+};
+
 /* ---------- 启动 ---------- */
-loadFromServer(true).then(() => { showDraftBanner(); probeSaveEndpoint(); });
+startGate();
 </script>
 </body>
 </html>

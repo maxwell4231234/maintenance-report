@@ -17,6 +17,7 @@ app.js                全部逻辑：读配置、渲染、照片压缩、预览�
 style.css             全部样式（含 A4 打印样式）
 config/config.json    ★ 唯一配置文件：外观参数 + 设备模板
 config-editor.html    配置编辑器（可视化改 config.json）
+server/auth.php       可选：进入配置页的密码校验（PHP，不用可删）
 server/save-config.php 可选：让编辑器直接把配置写回服务器（PHP，不用可删）
 logo.jpg              页眉 logo
 android/              Android 工程（WebView 壳 + assets 内置兜底，构建见第 6 节）
@@ -103,7 +104,9 @@ android/              Android 工程（WebView 壳 + assets 内置兜底，构�
 ├── logo.jpg
 ├── config-editor.html
 ├── config/config.json
-└── server/save-config.php      # 可选
+└── server/
+    ├── auth.php            # 可选：进入配置页的密码校验
+    └── save-config.php     # 可选：把配置写回服务器
 ```
 
 Nginx 站点配置要点：
@@ -121,8 +124,8 @@ server {
         types { } default_type application/json;
     }
 
-    # 可选：让编辑器能直接保存（没有 PHP 就删掉这段）
-    location = /server/save-config.php {
+    # 可选：两个 PHP 接口（没有 PHP 就删掉这段，编辑器会退化成仅下载）
+    location ~ ^/server/(auth|save-config)\.php$ {
         include fastcgi_params;
         fastcgi_pass unix:/run/php/php-fpm.sock;
         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
@@ -132,22 +135,43 @@ server {
 }
 ```
 
-启用 PHP 保存接口的额外三步：
+启用「进页面输密码 + 保存直接写」的额外三步：
 
 ```bash
-# 1) 改口令
-vi /var/www/maintenance-report/server/save-config.php   # 改 const TOKEN
+# 1) 设进入密码
+vi /var/www/maintenance-report/server/auth.php   # 改 const PASSWORD 那一行
 
 # 2) 让 php-fpm 的运行用户能写 config 目录
 chown -R www-data:www-data /var/www/maintenance-report/config
 
 # 3) 自检
-curl https://maintenance-report.4231234.xyz/server/save-config.php
-# 期望 {"ok":true,"writable":true,"hasConfig":true,...}
+curl https://maintenance-report.4231234.xyz/server/auth.php
+# 期望 {"ok":true,"authed":false,"passwordDefault":false,...}
 ```
 
-不装 PHP 完全不影响填报和导出 PDF，只是编辑器要「下载 + 上传」。编辑器启动时会探测这个接口，
-没有就自动把按钮切成「⬇ 保存（下载）」，不会每次点都报错。
+**进入密码是什么？** 不是账号密码、也不是什么平台申请的 Key，就是你自己在
+`server/auth.php` 里写的一串字，作用是拦住别人打开配置编辑器改你的模板。
+改法是把这一行整行换掉：
+
+```php
+const PASSWORD = 'my-secret-2026';   // 随便定一串，别原样照抄这里
+```
+
+改完保存文件，PHP 不用重启。打开 `config-editor.html` 会先要密码，**登录一次 8 小时内有效**，
+期间点「保存到服务器」直接写，不会再问第二次。想手动退出，右上角有「退出」。
+
+如果 `PASSWORD` 还是占位符 `CHANGE_ME_…`，或者被清成空串，登录接口会直接返回 **503 拒绝登录**
+（占位符是公开的，等于没设防；空串更等于谁都能进），页面会告诉你去改哪一行。
+
+密码只是一个入口。真正的写入保护由 `save-config.php` 检查 PHP session 实现：没登录的人
+直接 `curl` 调保存接口只会拿到 401，改不了配置。
+
+用 `deploy.sh` 部署最省事：它会自动生成随机密码写进 `~/.config/maintenance-report-deploy.token`，
+并注入服务器上的 `auth.php`，之后 `cat` 那个文件就知道密码是什么。
+
+不装 PHP 也完全不影响填报和导出 PDF。此时编辑器用内置的本地口令（`config-editor.html` 里的
+`LOCAL_PASSWORD`，默认 `wb-admin`）挡住随手打开的人，保存按钮自动切成「⬇ 保存（下载）」。
+这种模式**只防误入、防不住懂技术的人**——要真正的保护就部署 `server/auth.php`。
 
 ---
 

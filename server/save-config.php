@@ -12,7 +12,7 @@
  *          没有 PHP 也能用——不部署这个文件，编辑器会自动退化成「下载后上传」。
  *
  * 部署后要做的两件事：
- *   1) 把下面 TOKEN 改成你自己的口令（编辑器保存时会问你）
+ *   1) 把 server/auth.php 里的 PASSWORD 设成进入密码（登录后本接口不再问密码）
  *   2) 确认 www-data / nobody 对 config/ 目录有写权限：
  *        chown -R www-data:www-data /var/www/maintenance-report/config
  */
@@ -20,10 +20,20 @@
 declare(strict_types=1);
 
 /* ============ 配置 ============ */
-const TOKEN      = 'CHANGE_ME_请改成你自己的口令';
-const CONFIG_REL = __DIR__ . '/../config/config.json';   // 相对本文件的配置路径
-const MAX_BYTES  = 2 * 1024 * 1024;                       // 2MB 上限
-const KEEP_BAK   = true;                                  // 覆盖前留一份 .bak
+const CONFIG_REL    = __DIR__ . '/../config/config.json';  // 相对本文件的配置路径
+const MAX_BYTES     = 2 * 1024 * 1024;                     // 2MB 上限
+const KEEP_BAK      = true;                                // 覆盖前留一份 .bak
+
+/* 与 auth.php 共用同一个 session */
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path'     => '/',
+    'httponly' => true,
+    'samesite' => 'Lax',
+    'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+]);
+session_name('WBEDITOR');
+session_start();
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -36,6 +46,12 @@ function reply(int $code, array $body): void
     exit;
 }
 
+function is_authed(): bool
+{
+    return !empty($_SESSION['wb_editor_auth'])
+        && (time() - (int)($_SESSION['wb_editor_auth_t'] ?? 0)) < 8 * 3600;
+}
+
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 /* ============ 健康检查：编辑器启动时探测一次 ============ */
@@ -45,6 +61,7 @@ if ($method === 'GET') {
         'writable'  => is_writable(dirname(CONFIG_REL)) || (file_exists(CONFIG_REL) && is_writable(CONFIG_REL)),
         'hasConfig' => file_exists(CONFIG_REL),
         'php'       => PHP_VERSION,
+        'authed'    => is_authed(),
     ]);
 }
 
@@ -53,10 +70,9 @@ if ($method !== 'POST') {
     reply(405, ['ok' => false, 'error' => '只支持 GET / POST']);
 }
 
-/* ============ 令牌校验 ============ */
-$token = $_SERVER['HTTP_X_EDITOR_TOKEN'] ?? '';
-if (TOKEN !== '' && !hash_equals(TOKEN, $token)) {
-    reply(401, ['ok' => false, 'error' => '令牌不正确']);
+/* ============ 登录校验（密码在 auth.php 校验，这里只认 session） ============ */
+if (!is_authed()) {
+    reply(401, ['ok' => false, 'error' => '未登录或登录已过期，请刷新配置页重新输入密码']);
 }
 
 /* ============ 读取请求体 ============ */

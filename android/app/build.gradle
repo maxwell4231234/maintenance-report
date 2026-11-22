@@ -3,31 +3,19 @@ plugins {
 }
 
 /* ---------------------------------------------------------------------------
- * 配置服务器地址：唯一真源是仓库根目录 config.js 的 APP_CONFIG.remoteConfig.url
+ * 配置文件地址（完整 URL，指向站点上的 config/config.json）
  *
- * 构建期在这里解析它，注入 BuildConfig.CONFIG_URL，Java 侧不再手写地址。
- * 换服务器 = 只改 config.js 一处（网页版、单文件版、App 全部跟随），
- * 重新打包即可；已装机的 App 还能在菜单中选择「服务器地址」直接改，不用重装。
- *
- * ⚠️ 2026-11-14 起 remoteConfig.url 指向**远程模板**路径 /config.remote.js
- *   （R2 直出，只含 设备模板 + 该文件自带的 APP_CONFIG）。
- *   App 需要的是站点的完整配置文件 /config.js（页面启动用的那份），
- *   所以这里只取真源的 origin，再固定拼 /config.js —— 仍然只有一处真源。
+ * 站点已迁到阿里云 ECS（纯静态托管），配置文件固定在 /config/config.json。
+ * 换域名时二选一：
+ *   1) 构建时覆盖：gradle assembleRelease -PconfigUrl=https://新域名/config/config.json
+ *   2) 已装机的 App：菜单「服务器地址」直接改，不用重装
  * ------------------------------------------------------------------------- */
-def remoteConfigUrl = null
-def rootConfigJs = file('../../config.js')
-if (rootConfigJs.exists()) {
-    def m = (rootConfigJs.text =~ /remoteConfig\s*:\s*\{[\s\S]*?url\s*:\s*"([^"]+)"/)
-    if (m.find()) remoteConfigUrl = m.group(1)
+def configUrl = (findProperty('configUrl')
+        ?: 'https://maintenance-report.4231234.xyz/config/config.json').toString().trim()
+if (!configUrl.startsWith('https://')) {
+    throw new GradleException("configUrl 必须是 https:// 开头的完整地址，当前：${configUrl}")
 }
-if (!remoteConfigUrl) {
-    throw new GradleException("无法从 ${rootConfigJs} 解析 remoteConfig.url；" +
-            '请确认 config.js 里有 remoteConfig: { url: "https://..." }')
-}
-/* 取 https://主机[:端口] 部分，拼成站点完整配置文件地址 */
-def siteOrigin = (remoteConfigUrl =~ /^(https?:\/\/[^\/]+)/)[0][1]
-def configUrl = siteOrigin + '/config.js'
-logger.lifecycle("配置服务器地址（由 config.js 真源推导）：${configUrl}  [真源 ${remoteConfigUrl}]")
+logger.lifecycle("配置文件地址：${configUrl}")
 
 android {
     namespace 'com.crmixc.maintenance'
@@ -38,11 +26,11 @@ android {
         minSdk 26
         targetSdk 36
         // 版本规则：每次修改 versionName +0.1、versionCode +1（用户约定，见项目 MEMORY.md）
-        // 历史：1.0 首版 → 1.1 固化手机版 + 去掉电脑版入口 → 1.2 新增 config.js 可视化编辑器 → 1.3 界面调整（状态栏不重叠 / 去存草稿 / 同步按钮在预览前 / 模板状态在导出下 / 同步网页版资产）→ 1.4 可回改（自动草稿 + 项目文件存/开）、批量加照片、仿宋字体、封面月份下拉 → 1.5 配置服务器地址更换（config.4231234.xyz → config-manager.erliujian.workers.dev）→ 1.6 服务器地址改为编译期从 config.js 注入 + App 内可改地址 → 1.7 读取端换成站点 Worker，同步失败提示可区分原因 → 1.8 远程模板改走独立路径 /config.remote.js（修复「远程同步已关闭」自举死循环），App 读站点 /config.js
-        versionCode 9
-        versionName "1.8"
+        // 历史：1.0 首版 → 1.1 固化手机版 + 去掉电脑版入口 → 1.2 新增配置可视化编辑器 → 1.3 界面调整（状态栏不重叠 / 去存草稿 / 同步按钮在预览前 / 模板状态在导出下 / 同步网页版资产）→ 1.4 可回改（自动草稿 + 项目文件存/开）、批量加照片、仿宋字体、封面月份下拉 → 1.5~1.8 配置服务器地址迁移与远程模板调试 → 1.9 项目重构：配置文件改 JSON（/config/config.json）、去掉单文件版与 PWA、站点迁阿里云 ECS → 2.0 清理无效入口与过时文档 → 2.1 清除历史托管平台残留（网络配置注释、构建注释）
+        versionCode 12
+        versionName "2.1"
 
-        // 服务器地址由上面的脚本从 config.js 解析，Java 里用 BuildConfig.CONFIG_URL
+        // 配置文件地址由上面的脚本注入，Java 里用 BuildConfig.CONFIG_URL
         buildConfigField "String", "CONFIG_URL", "\"${configUrl}\""
     }
 

@@ -18,6 +18,10 @@ body{background:#525659;font-family:"FangSong","仿宋","FangSong_GB2312","仿�
 .btn.green{background:#34a853;}
 .btn.red{background:#d93025;}
 .btn.ghost{background:#555;color:#fff;}
+/* 工具栏里的链接按钮（如「⚙ 配置」）与 <button> 视觉一致 */
+.toolbar a.btn{display:inline-block;padding:6px 14px;border-radius:4px;font-size:13px;
+  text-decoration:none;line-height:normal;white-space:nowrap;}
+.toolbar code{background:rgba(255,255,255,.14);padding:1px 4px;border-radius:3px;font-family:monospace;font-size:11px;}
 .mode-switch{display:flex;border:1px solid #777;border-radius:4px;overflow:hidden;}
 .mode-switch button{border-radius:0;background:transparent;color:#ccc;}
 .mode-switch button.on{background:var(--orange);color:#fff;}

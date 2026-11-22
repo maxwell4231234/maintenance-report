@@ -54,22 +54,24 @@ import java.util.concurrent.Executors;
  *
  * 思路：不重写原生 UI，把网页版完整装进 WebView，功能 100% 一致。
  * Android 专属差异（网页版源码一行不改）：
- *   1) 配置来源：shouldInterceptRequest 拦 config.js，启动时从服务器拉取，热更新无需重装
+ *   1) 配置来源：shouldInterceptRequest 拦 config/config.json，启动时从服务器拉取，热更新无需重装
  *   2) 固定手机填报界面：补丁固化在 assets/index.html（编译期生效）；index.html 拦截只作幂等兜底
  *   3) 补 WebView 缺失能力：window.print() → 系统打印；<input type=file> → 拍照/相册
  *
  * 注意：WebView 主文档（file:///android_asset/index.html）的导航请求在部分版本上
  * 不走 shouldInterceptRequest，所以「仅手机版」补丁必须固化在 assets 里，不能只靠运行时注入。
  *
+ * 配置文件是 JSON（config/config.json），页面用 fetch 读取；file:// 下 fetch 可能被拦，
+ * 因此额外提供 AndroidBridge.getConfig() 作为兜底通道，保证配置一定拿得到。
+ *
  * 配置优先级：服务器最新版 > 上次缓存 > assets 内置兜底。
  */
 public class MainActivity extends Activity {
 
     /**
-     * 配置服务器地址。
+     * 配置服务器地址（完整 URL，指向站点上的 config/config.json）。
      *
-     * 唯一真源是仓库根目录 config.js 的 APP_CONFIG.remoteConfig.url —— 构建时由
-     * app/build.gradle 解析并注入 BuildConfig.CONFIG_URL，这里不再手写地址。
+     * 编译期默认值来自 app/build.gradle（可从仓库根 config/config.json 推导，也可 -PconfigUrl 覆盖），
      * 已装机的 App 若遇到域名变更，可在菜单「服务器地址」里直接改（存 SharedPreferences，
      * 优先级高于编译期默认值），不用重新打包。
      */
@@ -89,8 +91,10 @@ public class MainActivity extends Activity {
     }
     private static final String ASSET_BASE = "file:///android_asset/";
     private static final String PAGE_URL = ASSET_BASE + "index.html";
-    private static final String CONFIG_LOCAL_URL = ASSET_BASE + "config.js";
-    private static final String CACHE_NAME = "config.js";
+    /** 页面里 app.js 读取的就是相对路径 config/config.json，这里对应成 assets 的绝对地址 */
+    private static final String CONFIG_LOCAL_URL = ASSET_BASE + "config/config.json";
+    private static final String CONFIG_ASSET = "config/config.json";
+    private static final String CACHE_NAME = "config.json";
     /** assets/index.html 里固化补丁的标记，用于判断是否已打过补丁（幂等） */
     private static final String MOBILE_MARK = "wb-android-mobile";
 
@@ -145,6 +149,8 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
+        /* 允许 file:// 页面 fetch 同目录的 config/config.json（XHR/fetch 到 file:// 默认被拦） */
+        s.setAllowFileAccessFromFileURLs(true);
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(false);
         s.setSupportZoom(false);               // 缩放由网页预览自己管
@@ -158,7 +164,7 @@ public class MainActivity extends Activity {
 
         web.setWebViewClient(new WebViewClient() {
 
-            /** 拦截 config.js 注入服务器配置；index.html 仅在补丁丢失时做幂等兜底 */
+            /** 拦截 config/config.json 注入服务器配置；index.html 仅在补丁丢失时做幂等兜底 */
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
@@ -166,11 +172,12 @@ public class MainActivity extends Activity {
                 headers.put("Access-Control-Allow-Origin", "*");
                 headers.put("Cache-Control", "no-store");
 
-                if (CONFIG_LOCAL_URL.equals(url) || url.endsWith("/android_asset/config.js")) {
+                if (CONFIG_LOCAL_URL.equals(url) || url.endsWith("/android_asset/config/config.json")
+                        || url.contains("/config/config.json?")) {
                     byte[] data = activeConfig;
-                    if (data == null || data.length == 0) data = readAsset("config.js");
+                    if (data == null || data.length == 0) data = readAsset(CONFIG_ASSET);
                     return new WebResourceResponse(
-                            "application/javascript", "UTF-8", 200, "OK",
+                            "application/json", "UTF-8", 200, "OK",
                             headers, new ByteArrayInputStream(data));
                 }
 
@@ -248,10 +255,9 @@ public class MainActivity extends Activity {
         if (html.contains("</head>")) {
             html = html.replace("</head>", MOBILE_ONLY_STYLE + "</head>");
         }
-        String cfgTag = "<script src=\"config.js\"></script>";
         String appTag = "<script src=\"app.js\"></script>";
-        if (html.contains(cfgTag)) {
-            html = html.replace(cfgTag, MOBILE_ONLY_PRE + cfgTag);
+        if (html.contains(appTag)) {
+            html = html.replace(appTag, MOBILE_ONLY_PRE + appTag);
         } else {
             html = html.replace("</head>", MOBILE_ONLY_PRE + "</head>");
         }
@@ -267,6 +273,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void exportPdf() {
             runOnUiThread(MainActivity.this::printDocument);
+        }
+
+        /**
+         * 兜底取配置：WebView 里 file:// 页面 fetch 本地文件可能被拦，
+         * app.js 的 fetchConfigJSON() 会退到这里同步取回 JSON 字符串。
+         */
+        @JavascriptInterface
+        public String getConfig() {
+            byte[] data = activeConfig;
+            if (data == null || data.length == 0) data = readAsset(CONFIG_ASSET);
+            return new String(data, StandardCharsets.UTF_8);
         }
 
         @JavascriptInterface
@@ -518,7 +535,7 @@ public class MainActivity extends Activity {
                     if (isValidConfig(b)) {
                         downloaded = b;
                     } else {
-                        error = "返回内容不是有效的 config.js";
+                        error = "返回内容不是有效的配置文件（config.json）";
                     }
                 } else {
                     error = "HTTP " + code;
@@ -578,14 +595,20 @@ public class MainActivity extends Activity {
             return cached;
         }
         configSource = "内置模板";
-        return readAsset("config.js");
+        return readAsset(CONFIG_ASSET);
     }
 
     private boolean isValidConfig(byte[] b) {
-        if (b == null || b.length < 100) return false;
+        if (b == null || b.length < 50) return false;
         String s = new String(b, StandardCharsets.UTF_8);
-        // 防止运营商劫持页 / 错误页被当成脚本执行
-        return s.contains("window.SYSTEMS") && s.contains("window.APP_CONFIG");
+        // 防止运营商劫持页 / 错误页被当成配置；必须是带 systems 的 JSON
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(s);
+            org.json.JSONObject systems = o.optJSONObject("systems");
+            return systems != null && systems.length() > 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private File cacheFile() {
@@ -681,13 +704,13 @@ public class MainActivity extends Activity {
         final android.widget.EditText input = new android.widget.EditText(this);
         input.setText(configUrl());
         input.setSingleLine(true);
-        input.setHint("https://.../config.js");
+        input.setHint("https://域名/config/config.json");
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         input.setPadding(pad, pad, pad, pad);
 
         new AlertDialog.Builder(this)
                 .setTitle("服务器地址")
-                .setMessage("编译期默认值（来自 config.js）：\n" + DEFAULT_CONFIG_URL
+                .setMessage("编译期默认值（来自 build.gradle）：\n" + DEFAULT_CONFIG_URL
                         + "\n\n改成别的地址后立即生效并开始同步；清空并保存 = 恢复默认。")
                 .setView(input)
                 .setPositiveButton("保存并同步", (d, w) -> {
@@ -718,11 +741,11 @@ public class MainActivity extends Activity {
 
     private void showConfigInfo() {
         String msg = "服务器地址\n" + configUrl()
-                + (isCustomConfigUrl() ? "\n（App 内自定义，默认值 " + DEFAULT_CONFIG_URL + "）" : "\n（来自 config.js，编译期注入）")
+                + (isCustomConfigUrl() ? "\n（App 内自定义，默认值 " + DEFAULT_CONFIG_URL + "）" : "\n（编译期注入）")
                 + "\n\n"
                 + "当前生效：" + configSource + "\n"
                 + "本地缓存：" + cacheFile().getAbsolutePath() + "\n\n"
-                + "启动时自动拉取；改完服务器上的 config.js 后，点「同步模板」或重启 App 生效。\n"
+                + "启动时自动拉取；改完服务器上的 config/config.json 后，点「同步模板」或重启 App 生效。\n"
                 + "断网时回退到上次缓存，首次启动且无网时使用内置模板。\n\n"
                 + "换服务器地址：菜单「服务器地址」，改完立即同步，不用重装 App。";
         new AlertDialog.Builder(this)
@@ -738,7 +761,7 @@ public class MainActivity extends Activity {
                 .setMessage("版本 " + appVersion() + "\n\n"
                         + "固定手机填报界面（电脑版入口已移除）；输出仍是标准 A4 模板。\n\n"
                         + "网页功能完整保留：A4 报告填报、预览、照片上传压缩、本地草稿、导出 PDF。\n\n"
-                        + "设备模板从服务器热更新，改服务器上的 config.js 即可，无需重装 App。\n\n"
+                        + "设备模板从服务器热更新，改服务器上的 config/config.json 即可，无需重装 App。\n\n"
                         + "导出 PDF：点「导出 PDF」→ 系统打印面板选「保存为 PDF」，纸张 A4、无边距。")
                 .setPositiveButton("知道了", null)
                 .show();

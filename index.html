@@ -5,11 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>工程运维维保报告生成器</title>
 <meta name="theme-color" content="#2d2f33">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="维保报告">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -26,7 +21,6 @@
     <input type="checkbox" id="oppoChk" style="width:16px;height:16px;cursor:pointer;"> 是否需要 OPPO 审核
   </label>
   <span style="display:flex;gap:8px;flex-wrap:wrap;">
-    <button class="btn ghost" id="btnSyncRemote" onclick="syncRemoteConfig()" title="从服务器读取最新设备模板（不覆盖已填内容）">☁ 同步模板</button>
     <button class="btn ghost" onclick="batchPickPhotos('grid6')" title="一次可选多张照片，自动按每页 6 张分页">＋ 六宫格</button>
     <button class="btn ghost" onclick="batchPickPhotos('single')" title="一次可选多张照片，每张单独一页">＋ 单张</button>
     <button class="btn ghost" onclick="exportProject()" title="导出可再次编辑的项目文件（.json，含照片），导出 PDF 后想改内容就用它">📦 存项目</button>
@@ -36,8 +30,12 @@
     <button class="btn" style="background:#6a4bd0" onclick="openPreview()">👁 预览</button>
     <button class="btn green" onclick="printPDF()">🖨 导出 PDF</button>
   </span>
-  <span id="syncStatus" class="sync-status sync-idle" title="当前设备模板来源">本地模板</span>
-  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。手机模式仅改变填报界面，输出仍是 A4 模板。点「☁ 同步模板」可读取服务器最新模板，已填写内容不会丢失。填报内容会自动存为草稿；导出 PDF 后想改内容，请先点「📦 存项目」保存项目文件，以后用「📂 打开项目」即可接着改，不用重填。</div>
+  <span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    <a class="btn ghost" href="config-editor.html" target="_blank" rel="noopener" title="编辑设备模板与全局配置（新窗口打开）">⚙ 配置</a>
+    <button class="btn ghost" id="btnSyncRemote" onclick="reloadConfig()" title="重新读取服务器上的 config/config.json（不覆盖已填内容）">⟳ 重载配置</button>
+    <span id="syncStatus" class="sync-status sync-loading" title="当前配置文件来源">正在加载配置…</span>
+  </span>
+  <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。手机模式仅改变填报界面，输出仍是 A4 模板。设备模板来自 <code>config/config.json</code>，改完模板点「⟳ 重载配置」即可生效，已填内容不会丢失。填报内容会自动存为草稿；导出 PDF 后想改内容，请先点「📦 存项目」保存项目文件，以后用「📂 打开项目」即可接着改，不用重填。</div>
 </div>
 
 <div id="editor"></div>
@@ -68,14 +66,7 @@
 <!-- 轻提示（自动保存、批量导入进度等，不打断操作） -->
 <div id="toast" class="no-print"></div>
 
-<!-- 加载顺序：配置 → 程序（程序依赖配置项与 window.SYSTEMS） -->
-<script src="config.js"></script>
+<!-- 程序层：启动时自行读取 config/config.json -->
 <script src="app.js"></script>
-<script>
-/* PWA：离线可用（注册失败不影响正常使用） */
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-}
-</script>
 </body>
 </html>

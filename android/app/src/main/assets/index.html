@@ -5,18 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>工程运维维保报告生成器</title>
 <meta name="theme-color" content="#2d2f33">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="维保报告">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 <!-- Android 专属补丁（编译期固化）：隐藏电脑/手机切换，强制手机版。
      id="wb-android-mobile" 是补丁标记：MainActivity 检测到它就不重复注入。 -->
 <style id="wb-android-mobile">.mode-switch{display:none !important}</style>
 <style id="wb-android-mobile-extra">
   /* Android 界面调整：不提供「存草稿」按钮（填报内容已自动保存）；
-     此规则兜底，防止旧缓存或未来网页版改动把按钮带回来 */
+     配置编辑器页面不在 APK 内，入口已从 DOM 移除 */
   .btn[onclick*="saveLocal"]{display:none !important;}
 </style>
 </head>
@@ -39,12 +34,15 @@
     <button class="btn ghost" onclick="exportProject()" title="导出可再次编辑的项目文件（.json，含照片），保存到手机「下载」目录">📦 存项目</button>
     <button class="btn ghost" onclick="importProject()" title="打开之前保存的项目文件，继续修改后重新导出 PDF">📂 打开项目</button>
     <button class="btn red" onclick="clearReport()">清空</button>
-    <button class="btn ghost" id="btnSyncRemote" onclick="syncRemoteConfig()" title="从服务器读取最新设备模板（不覆盖已填内容）">☁ 同步模板</button>
+    <button class="btn blue" onclick="saveLocal()">💾 草稿</button>
     <button class="btn" style="background:#6a4bd0" onclick="openPreview()">👁 预览</button>
     <button class="btn green" onclick="printPDF()">🖨 导出 PDF</button>
   </span>
-  <!-- Android：模板状态显示在「导出 PDF」下面（toolbar 为 flex-wrap，width:100% 独占一行） -->
-  <span id="syncStatus" class="sync-status sync-idle" title="当前设备模板来源" style="width:100%;">本地模板</span>
+  <!-- Android：配置状态显示在「导出 PDF」下面（toolbar 为 flex-wrap，width:100% 独占一行） -->
+  <span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;width:100%;">
+    <button class="btn ghost" id="btnSyncRemote" onclick="reloadConfig()" title="重新读取服务器上的 config/config.json（不覆盖已填内容）">⟳ 重载配置</button>
+    <span id="syncStatus" class="sync-status sync-loading" title="当前配置文件来源">正在加载配置…</span>
+  </span>
   <div class="hint">导出时选择"另存为 PDF"，纸张 A4、边距"无"、勾选"背景图形"。填报内容会自动存为草稿；导出 PDF 后想改内容，先点「📦 存项目」保存到「下载」目录，以后用「📂 打开项目」接着改，不用重填。</div>
 </div>
 
@@ -76,9 +74,8 @@
   </div>
 </div>
 
-<!-- 加载顺序：配置 → 程序（程序依赖配置项与 window.SYSTEMS） -->
+<!-- 程序层：启动时读取 config/config.json（由 MainActivity 注入服务器版本） -->
 <script id="wb-android-mobile-pre">(function(){try{localStorage.setItem('wb_mode','mobile');}catch(e){}})();</script>
-<script src="config.js"></script>
 <script src="app.js"></script>
 <script id="wb-android-mobile-post">(function(){
 var sw=document.querySelector('.mode-switch');if(sw)sw.style.display='none';
@@ -88,11 +85,5 @@ localStorage.setItem(CFG.storageKeys.mode,'mobile');}catch(e){}
 try{if(typeof window.setMode==='function'){var orig=window.setMode;
 window.setMode=function(){return orig('mobile');};}setMode('mobile');}catch(e){}
 })();</script>
-<script>
-/* PWA：离线可用（注册失败不影响正常使用） */
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-}
-</script>
 </body>
 </html>

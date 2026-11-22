@@ -13,9 +13,8 @@
 #
 # 前置:
 #   * 本机已装 workbench CLI（~/.local/bin/workbench）并配好 AK（~/.workbench/config.json）
-#   * 密码文件 ~/.config/maintenance-report-deploy.token（不存在会自动生成）
-#     该密码用于 server/auth.php 的进入密码，部署时自动写入服务器上的 PHP 文件，
-#     仓库里始终保留占位符。忘了密码就 cat 这个文件。
+#   * 进入配置页的密码写死在 server/auth.php 的 const PASSWORD（当前 13579），
+#     部署时原样上传，不做任何替换。想换密码改那一行即可。
 # ============================================================
 set -euo pipefail
 
@@ -25,7 +24,6 @@ INSTANCE_ID="${ECS_INSTANCE_ID:-i-2vc1t6912n5c1qdqt6o9}"
 REGION="${ECS_REGION:-cn-chengdu}"
 REMOTE_DIR="${REMOTE_DIR:-/home/maintenance-report}"
 VERIFY_URL="${VERIFY_URL:-https://maintenance-report.4231234.xyz/}"
-TOKEN_FILE="${DEPLOY_TOKEN_FILE:-$HOME/.config/maintenance-report-deploy.token}"
 
 KEEP_CONFIG=1
 VERIFY=1
@@ -52,21 +50,7 @@ die() { printf '\033[31m[deploy] 失败:\033[0m %s\n' "$*" >&2; exit 1; }
 command -v workbench >/dev/null || die "找不到 workbench 命令（PATH 里加 ~/.local/bin）"
 [ -f "$PROJECT_DIR/index.html" ] || die "$PROJECT_DIR 看起来不是项目根目录（缺 index.html）"
 
-# ---------- 1. 进入密码 ----------
-mkdir -p "$(dirname "$TOKEN_FILE")"
-if [ ! -s "$TOKEN_FILE" ]; then
-  umask 077
-  if command -v python3 >/dev/null; then
-    python3 -c 'import secrets;print(secrets.token_urlsafe(12))' > "$TOKEN_FILE"
-  else
-    openssl rand -base64 24 | tr -d '/+=\n' | cut -c1-16 > "$TOKEN_FILE"
-  fi
-  log "已生成进入密码: $TOKEN_FILE"
-fi
-TOKEN="$(tr -d '\r\n' < "$TOKEN_FILE")"
-[ -n "$TOKEN" ] || die "密码文件为空: $TOKEN_FILE"
-
-# ---------- 2. 本地打包 ----------
+# ---------- 1. 本地打包 ----------
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 STAGE="$WORK/stage"
@@ -75,23 +59,8 @@ mkdir -p "$STAGE"
 tar -cf - -C "$PROJECT_DIR" "${EXCLUDES[@]/#/--exclude=}" . 2>/dev/null | tar -xf - -C "$STAGE" \
   || die "打包失败"
 
-# 服务器版 auth.php 写入真实密码（仓库里保持占位符，避免密码进 git）
-AUTH_PHP="$STAGE/server/auth.php"
-if [ -f "$AUTH_PHP" ]; then
-  python3 - "$AUTH_PHP" "$TOKEN" <<'PY'
-import re, sys
-path, pw = sys.argv[1], sys.argv[2]
-src = open(path, encoding='utf-8').read()
-# 只改行首的 const PASSWORD，不会打到注释里的示例
-src2 = re.sub(r"^(const PASSWORD\s*=\s*)'[^']*';",
-              lambda m: f"{m.group(1)}'{pw}';", src, count=1, flags=re.M)
-if src2 == src and pw not in src:
-    sys.exit("auth.php 里没找到 const PASSWORD 行，密码注入失败")
-open(path, 'w', encoding='utf-8').write(src2)
-PY
-else
-  log "警告: 没有 server/auth.php，跳过密码注入（页面会退化成本地口令）"
-fi
+# 进入密码写死在 server/auth.php（const PASSWORD），原样上传，不做替换
+[ -f "$STAGE/server/auth.php" ] || log "警告: 没有 server/auth.php，页面会退化成本地口令"
 
 TARBALL="$WORK/maintenance-report-deploy.tar.gz"
 tar -czf "$TARBALL" -C "$STAGE" . || die "压缩失败"
@@ -162,4 +131,4 @@ if [ "$VERIFY" = "1" ]; then
 fi
 
 log "部署完成 ★"
-log "进入配置页的密码：cat $TOKEN_FILE"
+log "进入配置页的密码见 server/auth.php 的 const PASSWORD（当前 13579）"

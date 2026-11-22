@@ -149,28 +149,26 @@ curl https://maintenance-report.4231234.xyz/server/auth.php
 # 期望 {"ok":true,"authed":false,"passwordDefault":false,...}
 ```
 
-**进入密码是什么？** 不是账号密码、也不是什么平台申请的 Key，就是你自己在
-`server/auth.php` 里写的一串字，作用是拦住别人打开配置编辑器改你的模板。
-改法是把这一行整行换掉：
+**进入密码是什么？** 不是账号密码、也不是什么平台申请的 Key，就是 `server/auth.php` 里
+写死的一串字，作用是拦住别人打开配置编辑器改你的模板。当前密码是 **`13579`**：
 
 ```php
-const PASSWORD = 'my-secret-2026';   // 随便定一串，别原样照抄这里
+const PASSWORD = '13579';   // ← 想换密码只改这一行的引号内容
 ```
 
 改完保存文件，PHP 不用重启。打开 `config-editor.html` 会先要密码，**登录一次 8 小时内有效**，
 期间点「保存到服务器」直接写，不会再问第二次。想手动退出，右上角有「退出」。
 
-如果 `PASSWORD` 还是占位符 `CHANGE_ME_…`，或者被清成空串，登录接口会直接返回 **503 拒绝登录**
+如果 `PASSWORD` 被改回占位符 `CHANGE_ME_…`，或者被清成空串，登录接口会直接返回 **503 拒绝登录**
 （占位符是公开的，等于没设防；空串更等于谁都能进），页面会告诉你去改哪一行。
 
 密码只是一个入口。真正的写入保护由 `save-config.php` 检查 PHP session 实现：没登录的人
 直接 `curl` 调保存接口只会拿到 401，改不了配置。
 
-用 `deploy.sh` 部署最省事：它会自动生成随机密码写进 `~/.config/maintenance-report-deploy.token`，
-并注入服务器上的 `auth.php`，之后 `cat` 那个文件就知道密码是什么。
+`deploy.sh` 会把 `auth.php` 原样上传，**不替换密码**——所以部署后密码仍是 `13579`。
 
 不装 PHP 也完全不影响填报和导出 PDF。此时编辑器用内置的本地口令（`config-editor.html` 里的
-`LOCAL_PASSWORD`，默认 `wb-admin`）挡住随手打开的人，保存按钮自动切成「⬇ 保存（下载）」。
+`LOCAL_PASSWORD`，同样是 `13579`）挡住随手打开的人，保存按钮自动切成「⬇ 保存（下载）」。
 这种模式**只防误入、防不住懂技术的人**——要真正的保护就部署 `server/auth.php`。
 
 ---

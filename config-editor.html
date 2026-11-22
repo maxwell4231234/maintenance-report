@@ -229,7 +229,7 @@ const SAVE_ENDPOINT = "server/save-config.php";
 const AUTH_ENDPOINT = "server/auth.php";
 /* 没有 PHP（auth.php 不存在）时的本地口令 —— 只能挡住随手打开的人，防不住懂技术的人。
  * 要真正的保护，请部署 server/auth.php。改这里等于改本地口令。 */
-const LOCAL_PASSWORD = "wb-admin";
+const LOCAL_PASSWORD = "13579";
 const DRAFT_KEY = "wb_config_editor_v2";
 let saveEndpoint = { ok: false, writable: false, authed: false, checked: false };
 let authMode = "local";       // "server" | "local"
@@ -776,7 +776,7 @@ async function startGate() {
       err.textContent = (st.passwordDefault
           ? "server/auth.php 里的 PASSWORD 还是占位符。"
           : "server/auth.php 里的 PASSWORD 是空的。") +
-        "先把那一行改成你自己的密码（或跑一次 deploy.sh 自动生成），再刷新本页。";
+        "把那一行改成你的密码，保存文件后刷新本页即可（PHP 不用重启）。";
       pw.disabled = true;
       btn.disabled = true;
       foot.textContent = "PHP 不用重启，改完文件刷新即可。";
@@ -787,7 +787,7 @@ async function startGate() {
     foot.textContent = "密码在站点 server/auth.php 里设置；登录一次 8 小时内有效，期间保存不用再输。";
   } else {
     sub.textContent = "请输入本地口令";
-    foot.textContent = "未部署 server/auth.php，当前是本地口令模式（口令写在 config-editor.html 的 LOCAL_PASSWORD，默认 wb-admin）。" +
+    foot.textContent = "未部署 server/auth.php，当前是本地口令模式（口令写在 config-editor.html 的 LOCAL_PASSWORD）。" +
       "它只能挡住随手点开的人；要真正的保护，请部署 server/auth.php。";
   }
   pw.focus();

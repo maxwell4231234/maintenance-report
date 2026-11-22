@@ -11,17 +11,17 @@
  * 需要什么：PHP 7.4+。没有 PHP 也能打开编辑器，但页面只能用内置本地口令，
  *          保存也只能「下载后上传」（无法提供真正的写入保护）。
  *
- * 部署后要做的一件事：
- *   把下面 PASSWORD 改成你自己的进入密码（deploy.sh 会自动生成随机密码并替换）。
+ * 进入密码已按用户要求写死为 13579（见下方 PASSWORD）。
+ * 想换密码：只改 PASSWORD 那一行的引号内容，别动 DEFAULT_PASSWORD。
  */
 
 declare(strict_types=1);
 
 /* ============ 配置 ============ */
-/* 进入密码 = 你自己随便定的一串字，别用默认占位符。
- * 改法：只改下面 PASSWORD 那一行的引号内容（例如 wb-2026），别动 DEFAULT_PASSWORD。 */
+/* 进入密码（写死）。DEFAULT_PASSWORD 只是占位符哨兵：
+ * 若 PASSWORD 被改回占位符，接口会拒绝登录，避免"没设密码却以为设了"。 */
 const DEFAULT_PASSWORD = 'CHANGE_ME_请设置进入密码';
-const PASSWORD         = 'CHANGE_ME_请设置进入密码';   // ← 只改这一行的引号内容
+const PASSWORD         = '13579';                       // ← 进入配置页的密码
 const SESSION_KEY      = 'wb_editor_auth';
 const SESSION_TTL      = 8 * 3600;                     // 登录后 8 小时内不用再输
 
